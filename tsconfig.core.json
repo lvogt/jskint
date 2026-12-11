@@ -1,0 +1,10 @@
+{
+  "//": "Type-checks src/core without DOM or Node types: the core must stay platform-free.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": []
+  },
+  "include": ["src/core"],
+  "exclude": ["src/core/**/*.test.ts"]
+}

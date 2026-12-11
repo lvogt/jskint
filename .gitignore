@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local-only: KINT reference sources/builds (Everett Kaser, personal-use license, not redistributable)
+reference/build/
+
+# Local-only: game files (commercial/shareware, not redistributable)
+games/
+*.zip
+*.ke
+*.KE
