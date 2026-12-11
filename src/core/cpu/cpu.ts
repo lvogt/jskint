@@ -76,6 +76,17 @@ export class KCPU {
     this.steps = 0;
   }
 
+  /** Calls the SysFunc handler for the running .KE (opcode 0xFA). */
+  callSysFunc(fn: number): void {
+    if (!this.ke) throw new Error("SysFunc outside of exec()");
+    this.sysFunc(this, this.ke, fn);
+  }
+
+  /** C: `pKE == &mainKE` (only the main .KE may TERM the program). */
+  isMainKE(): boolean {
+    return this.ke !== undefined && this.ke === this.mainKE;
+  }
+
   /** Requests to leave exec() after the current instruction; R3 then holds the resume PC. */
   suspend(): void {
     this.suspended = true;
