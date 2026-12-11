@@ -1,0 +1,140 @@
+import type { AddressSpace } from "../address-space.ts";
+import { REG_3, REG_39 } from "../constants.ts";
+import type { KE } from "../ke.ts";
+import { mainOps } from "./ops/index.ts";
+
+/** Handles a SysFunc pseudo-opcode (0xFA). `fn` is the sub-function number (SYS_*). */
+export type SysFuncHandler = (cpu: KCPU, ke: KE, fn: number) => void;
+
+/**
+ * The K CPU: 256 bytes of registers, the `result` flags and the ExecKE interpreter loop.
+ * A port of ExecKE() from the KINT 5.0 pmach.c; opcode handlers live in ./ops.
+ *
+ * Pointers are absolute addresses in `space` (see AddressSpace); `kode` is the base address of
+ * the running .KE block (C: pKode) and `pc` is an absolute address (C: PC).
+ */
+export class KCPU {
+  readonly regBytes = new Uint8Array(256);
+  readonly regs = new DataView(this.regBytes.buffer);
+  /** CPU flags: MSbit, EQ (zero), LSbit. See the note above ExecKE() in pmach.c. */
+  result = 0;
+  signedMath = 0;
+  /** Bit 0: TERM executed by the main .KE. */
+  killPgm = 0;
+
+  pc = 0;
+  kode = 0;
+  /** The .KE currently executing. */
+  ke: KE | undefined;
+  /** The main .KE; only it can TERM the program. */
+  mainKE: KE | undefined;
+  sysFunc: SysFuncHandler = () => undefined;
+
+  /** Set by HALT/TERM. */
+  halted = false;
+  /** Set by a SysFunc handler to leave exec() after the current instruction (resume via R3). */
+  suspended = false;
+  stepLimitHit = false;
+  steps = 0;
+
+  readonly space: AddressSpace;
+
+  constructor(space: AddressSpace) {
+    this.space = space;
+  }
+
+  /**
+   * Runs `ke` from PC = R3 until HALT/TERM, a suspension request or `maxSteps` instructions.
+   * Returns R39 as WORD (the event's return value).
+   */
+  exec(ke: KE, maxSteps = Number.POSITIVE_INFINITY): number {
+    this.ke = ke;
+    this.kode = ke.base;
+    this.pc = this.k(this.getRegU32(REG_3));
+    this.resetRunState();
+
+    for (;;) {
+      if (this.steps >= maxSteps) {
+        this.stepLimitHit = true;
+        break;
+      }
+      this.steps++;
+      const opcode = this.space.getU16(this.pc);
+      this.pc += 2;
+      mainOps[opcode >>> 8]?.(this, opcode);
+      if (this.halted) break;
+      this.setRegU32(REG_3, this.pc - this.kode);
+      if (this.suspended) break;
+    }
+    return this.getRegU16(REG_39);
+  }
+
+  private resetRunState(): void {
+    this.halted = false;
+    this.suspended = false;
+    this.stepLimitHit = false;
+    this.steps = 0;
+  }
+
+  /** Requests to leave exec() after the current instruction; R3 then holds the resume PC. */
+  suspend(): void {
+    this.suspended = true;
+  }
+
+  /** Absolute address of `pKode + offset` (32-bit wrap-around). */
+  k(offset: number): number {
+    return (this.kode + offset) >>> 0;
+  }
+
+  // Register accessors (GETREG / SETREG macros). Setters return the stored value, like the
+  // C assignment expression; they truncate to the register size (DataView stores modulo 2^n).
+
+  getRegU8(offset: number): number {
+    return this.regs.getUint8(offset);
+  }
+
+  getReg8(offset: number): number {
+    return this.regs.getInt8(offset);
+  }
+
+  getRegU16(offset: number): number {
+    return this.regs.getUint16(offset, true);
+  }
+
+  getReg16(offset: number): number {
+    return this.regs.getInt16(offset, true);
+  }
+
+  getRegU32(offset: number): number {
+    return this.regs.getUint32(offset, true);
+  }
+
+  getReg32(offset: number): number {
+    return this.regs.getInt32(offset, true);
+  }
+
+  getRegU64(offset: number): bigint {
+    return this.regs.getBigUint64(offset, true);
+  }
+
+  setRegU8(offset: number, value: number): number {
+    this.regs.setUint8(offset, value);
+    return value & 0xff;
+  }
+
+  setRegU16(offset: number, value: number): number {
+    this.regs.setUint16(offset, value, true);
+    return value & 0xffff;
+  }
+
+  setRegU32(offset: number, value: number): number {
+    this.regs.setUint32(offset, value, true);
+    return value >>> 0;
+  }
+
+  setRegU64(offset: number, value: bigint): bigint {
+    const v = BigInt.asUintN(64, value);
+    this.regs.setBigUint64(offset, v, true);
+    return v;
+  }
+}

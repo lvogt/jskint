@@ -31,6 +31,8 @@ export class KE {
   reg4: number;
   reg5: number;
   keNum = 0;
+  /** Address the block is mapped at in the CPU's AddressSpace (0 = not mapped). */
+  base = 0;
 
   constructor(init: {
     name: string;
