@@ -10,6 +10,7 @@ const casesPath = `${buildDir}cases.json`;
 
 interface RefExports {
   memory: WebAssembly.Memory;
+  __stack_pointer: WebAssembly.Global;
   regs(): number;
   kode(): number;
   kodeSize(): number;
@@ -47,6 +48,8 @@ export class RefCpu {
   readonly kodeBase: number;
   /** SysFunc numbers called during the last exec(). */
   sysCalls: number[] = [];
+  /** Initial C stack pointer; a trap leaves the stack pointer wherever it was. */
+  private readonly stackPointer: number;
 
   constructor(module: WebAssembly.Module) {
     const instance = new WebAssembly.Instance(module, {
@@ -64,10 +67,12 @@ export class RefCpu {
     this.regs = new Uint8Array(buffer, this.exports.regs(), 256);
     this.kodeBase = this.exports.kode();
     this.kode = new Uint8Array(buffer, this.kodeBase, this.exports.kodeSize());
+    this.stackPointer = this.exports.__stack_pointer.value as number;
   }
 
   exec(limit: number): number {
     this.sysCalls = [];
+    this.exports.__stack_pointer.value = this.stackPointer;
     return this.exports.exec(limit);
   }
 }

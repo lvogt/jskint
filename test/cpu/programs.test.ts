@@ -112,7 +112,8 @@ describe.skipIf(!ref)("KCPU vs. reference ExecKE: random programs", () => {
           const state: CpuState = { regs, kode, result, signedMath };
           if (reachesUnportedOp(scratch, state)) return;
           const js = machine.run(state, STEPS);
-          const cc = runReference(ref, state, STEPS);
+          // see fuzzInstructions: never run the reference on a case where JS faulted
+          const cc = js.kind === "fault" ? js : runReference(ref, state, STEPS);
           if (js.kind === "fault" || cc.kind === "fault") return;
           const diffs = diffOutcomes(js.outcome, cc.outcome);
           if (diffs.length > 0) {

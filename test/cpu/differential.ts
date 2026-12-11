@@ -315,7 +315,9 @@ export function fuzzInstructions(
     fc.property(instructionCaseArb(layout, opcodeArb), (c) => {
       const state = buildState(c, layout);
       const js = machine.run(state, maxSteps);
-      const cc = runReference(ref, state, maxSteps);
+      // Skip the reference when JS faults: C would access memory outside kode/registers there
+      // (e.g. past the register file into harness globals) and corrupt the reference instance.
+      const cc = js.kind === "fault" ? js : runReference(ref, state, maxSteps);
       if (js.kind === "fault" || cc.kind === "fault") {
         stats.discarded++;
         return;

@@ -114,6 +114,11 @@ function compile(): string {
       `-I${srcDir}`,
       "-Wl,--no-entry",
       "-Wl,--export-memory",
+      // A wasm trap does not unwind the C shadow stack. Put the stack below the data (an
+      // overflow traps instead of corrupting kode) and export its pointer so the test
+      // harness can reset it before every run.
+      "-Wl,--stack-first",
+      "-Wl,--export=__stack_pointer",
       "-Wl,--allow-undefined-file=/dev/null",
       "-o",
       out,
