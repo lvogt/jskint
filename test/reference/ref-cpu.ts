@@ -1,0 +1,91 @@
+// Loader for the reference KCPU (original C ExecKE compiled to WebAssembly by
+// `pnpm build:reference`). Everything returns undefined when the build is missing, so tests
+// depending on it can be skipped.
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const buildDir = fileURLToPath(new URL("../../reference/build/", import.meta.url));
+const wasmPath = `${buildDir}kcpu-ref.wasm`;
+const casesPath = `${buildDir}cases.json`;
+
+interface RefExports {
+  memory: WebAssembly.Memory;
+  regs(): number;
+  kode(): number;
+  kodeSize(): number;
+  getResult(): number;
+  setResult(v: number): void;
+  getSignedMath(): number;
+  setSignedMath(v: number): void;
+  getKillPgm(): number;
+  setKillPgm(v: number): void;
+  steps(): number;
+  stepLimitHit(): number;
+  exec(limit: number): number;
+  kfAdd(a: number, b: number): number;
+  kfSub(a: number, b: number): number;
+  kfMul(a: number, b: number): number;
+  kfDiv(a: number, b: number): number;
+  kfNeg(a: number): number;
+  kfSqr(a: number): number;
+}
+
+/** Case labels of the original ExecKE() switches (from reference/build/cases.json). */
+export interface ReferenceCases {
+  main: number[];
+  fe: number[];
+  ff: number[];
+}
+
+export class RefCpu {
+  readonly exports: RefExports;
+  /** View of the 256-byte register file inside wasm memory. */
+  readonly regs: Uint8Array;
+  /** View of the kode block inside wasm memory. */
+  readonly kode: Uint8Array;
+  /** Absolute (wasm) address of the kode block; 64 KiB-aligned. */
+  readonly kodeBase: number;
+  /** SysFunc numbers called during the last exec(). */
+  sysCalls: number[] = [];
+
+  constructor(module: WebAssembly.Module) {
+    const instance = new WebAssembly.Instance(module, {
+      env: {
+        sysfunc: (fn: number) => {
+          this.sysCalls.push(fn);
+        },
+        systemMessage: () => {
+          throw new Error("reference SystemMessage() called");
+        },
+      },
+    });
+    this.exports = instance.exports as unknown as RefExports;
+    const buffer = this.exports.memory.buffer;
+    this.regs = new Uint8Array(buffer, this.exports.regs(), 256);
+    this.kodeBase = this.exports.kode();
+    this.kode = new Uint8Array(buffer, this.kodeBase, this.exports.kodeSize());
+  }
+
+  exec(limit: number): number {
+    this.sysCalls = [];
+    return this.exports.exec(limit);
+  }
+}
+
+let module: WebAssembly.Module | undefined;
+
+export function referenceAvailable(): boolean {
+  return existsSync(wasmPath) && existsSync(casesPath);
+}
+
+/** A fresh reference CPU instance, or undefined if the reference is not built. */
+export function createRefCpu(): RefCpu | undefined {
+  if (!referenceAvailable()) return undefined;
+  module ??= new WebAssembly.Module(readFileSync(wasmPath));
+  return new RefCpu(module);
+}
+
+export function referenceCases(): ReferenceCases | undefined {
+  if (!referenceAvailable()) return undefined;
+  return JSON.parse(readFileSync(casesPath, "utf8")) as ReferenceCases;
+}
