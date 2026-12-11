@@ -116,7 +116,10 @@ export function operandWordArb(layout: Layout): fc.Arbitrary<number> {
     { arbitrary: fc.integer({ min: 0, max: 31 }).map((i) => i * 4), weight: 3 }, // DWORD register
     { arbitrary: regOffsetArb, weight: 1 },
     { arbitrary: fc.integer({ min: 0, max: layout.kodeSize - 8 }), weight: 1 },
-    { arbitrary: fc.constant(0), weight: 1 },
+    { arbitrary: fc.integer({ min: 0, max: 0xff }), weight: 2 }, // small offset
+    // Zero is common in real code and makes DWORD operands (two words) small: needed for
+    // addresses summed from a register and one or two DWORD operands.
+    { arbitrary: fc.constant(0), weight: 4 },
     { arbitrary: fc.constant(layout.kodeBase >>> 16), weight: 1 },
     { arbitrary: fc.integer({ min: 0, max: 31 }), weight: 1 },
     { arbitrary: fc.integer({ min: 0, max: 0xffff }), weight: 1 },
@@ -298,9 +301,14 @@ export interface FuzzStats {
   discarded: number;
 }
 
+/** Most batches of `runs` cases to try while too few cases could be compared. */
+const MAX_BATCHES = 20;
+
 /**
  * Fuzzes single instructions from `opcodeArb` on both CPUs. Throws with a description of the
- * first (shrunk) mismatching case. Returns how many cases were compared vs. discarded.
+ * first (shrunk) mismatching case. Ops whose operands are rarely valid addresses discard most
+ * cases, so batches are repeated until at least 10% of `runs` cases were compared (or
+ * MAX_BATCHES is reached). Returns how many cases were compared vs. discarded.
  */
 export function fuzzInstructions(
   ref: RefCpu,
@@ -310,25 +318,30 @@ export function fuzzInstructions(
   const layout: Layout = { kodeBase: ref.kodeBase, kodeSize: ref.kode.length };
   const machine = new JsMachine(layout);
   const maxSteps = options.maxSteps ?? 1;
+  const runs = options.runs ?? FUZZ_RUNS;
+  const minCompared = Math.ceil(runs / 10);
   const stats: FuzzStats = { valid: 0, discarded: 0 };
-  fc.assert(
-    fc.property(instructionCaseArb(layout, opcodeArb), (c) => {
-      const state = buildState(c, layout);
-      const js = machine.run(state, maxSteps);
-      // Skip the reference when JS faults: C would access memory outside kode/registers there
-      // (e.g. past the register file into harness globals) and corrupt the reference instance.
-      const cc = js.kind === "fault" ? js : runReference(ref, state, maxSteps);
-      if (js.kind === "fault" || cc.kind === "fault") {
-        stats.discarded++;
-        return;
-      }
-      const diffs = diffOutcomes(js.outcome, cc.outcome);
-      if (diffs.length > 0) {
-        throw new Error(`Mismatch for ${describeCase(c)}\n  ${diffs.join("\n  ")}`);
-      }
-      stats.valid++;
-    }),
-    { numRuns: options.runs ?? FUZZ_RUNS, ...(FUZZ_SEED === undefined ? {} : { seed: FUZZ_SEED }) },
-  );
+  const property = fc.property(instructionCaseArb(layout, opcodeArb), (c) => {
+    const state = buildState(c, layout);
+    const js = machine.run(state, maxSteps);
+    // Skip the reference when JS faults: C would access memory outside kode/registers there
+    // (e.g. past the register file into harness globals) and corrupt the reference instance.
+    const cc = js.kind === "fault" ? js : runReference(ref, state, maxSteps);
+    if (js.kind === "fault" || cc.kind === "fault") {
+      stats.discarded++;
+      return;
+    }
+    const diffs = diffOutcomes(js.outcome, cc.outcome);
+    if (diffs.length > 0) {
+      throw new Error(`Mismatch for ${describeCase(c)}\n  ${diffs.join("\n  ")}`);
+    }
+    stats.valid++;
+  });
+  for (let batch = 0; batch < MAX_BATCHES && stats.valid < minCompared; batch++) {
+    fc.assert(property, {
+      numRuns: runs,
+      ...(FUZZ_SEED === undefined ? {} : { seed: FUZZ_SEED + batch }),
+    });
+  }
   return stats;
 }
