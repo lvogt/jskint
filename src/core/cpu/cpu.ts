@@ -43,6 +43,8 @@ export class KCPU {
   steps = 0;
 
   readonly space: AddressSpace;
+  /** Number of exec() calls in progress (nested via SysFunc handlers). */
+  private depth = 0;
 
   constructor(space: AddressSpace) {
     this.space = space;
@@ -51,8 +53,35 @@ export class KCPU {
   /**
    * Runs `ke` from PC = R3 until HALT/TERM, a suspension request or `maxSteps` instructions.
    * Returns R39 as WORD (the event's return value).
+   *
+   * Nested calls (a SysFunc handler running another .KE, as SYS_MSGKE does through
+   * KEmsg -> ExecKE) behave like C, where `pKE` and `pKode` are local to ExecKE but the PC
+   * is a global: when the inner run returns, `ke`, `kode` and the run state (`halted`,
+   * `suspended`, `stepLimitHit`, `steps`) are the caller's again, while `pc` stays where
+   * the inner .KE stopped. The caller then executes the inner .KE's final instruction
+   * (HALT, or TERM) itself, so its event ends right after the SysFunc. A suspension or
+   * step limit inside a nested run cannot be resumed: the outer run continues regardless.
    */
   exec(ke: KE, maxSteps = Number.POSITIVE_INFINITY): number {
+    const { ke: outerKE, kode, halted, suspended, stepLimitHit, steps } = this;
+    const nested = this.depth > 0;
+    this.depth++;
+    try {
+      return this.loop(ke, maxSteps);
+    } finally {
+      this.depth--;
+      if (nested) {
+        this.ke = outerKE;
+        this.kode = kode;
+        this.halted = halted;
+        this.suspended = suspended;
+        this.stepLimitHit = stepLimitHit;
+        this.steps = steps;
+      }
+    }
+  }
+
+  private loop(ke: KE, maxSteps: number): number {
     this.ke = ke;
     this.kode = ke.base;
     this.pc = this.k(this.getRegU32(REG_3));
