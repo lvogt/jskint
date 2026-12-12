@@ -249,7 +249,7 @@ export class KFiles {
     if (!open) {
       return -1;
     }
-    return open.position >= open.file.size ? 1 : 0;
+    return open.position === open.file.size ? 1 : 0;
   }
 
   /** Port of Kread: reads up to `dest.length` bytes; count read or -1. */

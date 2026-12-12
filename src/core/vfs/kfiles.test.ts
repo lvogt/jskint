@@ -202,6 +202,7 @@ describe("seek, read, write, eof", () => {
     expect(k.seek(fd, -10, SEEK_SET)).toBe(-1);
     expect(k.seek(fd, 0, 3)).toBe(-1);
     expect(k.seek(fd, 8, SEEK_SET)).toBe(8);
+    expect(k.eof(fd)).toBe(0); // _eof is 1 only exactly at the end, not past it
     expect(k.read(fd, new Uint8Array(4))).toBe(0);
     k.write(fd, enc("!"));
     expect(Array.from(userData.readFile("BAKER/F") ?? [])).toEqual([
