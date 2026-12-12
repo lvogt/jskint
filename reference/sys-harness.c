@@ -87,6 +87,12 @@ int _stricmp(const char *a, const char *b) { return compare(a, b, 1); }
 
 void SystemMessage(char *msg) { (void)msg; }
 
+/* ---- files, memory, printing (src/core/sys/files.ts): globals and stubs ---- */
+
+/* ---- graphics and text (src/core/sys/graphics.ts): globals and stubs ---- */
+
+/* ---- system (src/core/sys/system.ts): globals and stubs ---- */
+
 #include "sys-src.c"
 
 EXPORT(regs) BYTE *ref_regs(void) { return Kregs; }
@@ -100,3 +106,9 @@ EXPORT(call) void ref_call(DWORD fn) {
   mainKE.memlen = BLOCK_SIZE;
   SysFunc(&mainKE, (WORD)fn);
 }
+
+/* ---- files, memory, printing: exports ---- */
+
+/* ---- graphics and text: exports ---- */
+
+/* ---- system: exports ---- */

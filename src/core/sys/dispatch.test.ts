@@ -4,6 +4,8 @@ import { AddressSpace } from "../address-space.ts";
 import { SYS_FOPEN, SYS_MSGKE, SYS_STRLEN } from "../constants.ts";
 import { KCPU } from "../cpu/cpu.ts";
 import { Gfx } from "../gfx/gfx.ts";
+import { JpegCache } from "../gfx/jpeg.ts";
+import { BoxSysFontRenderer } from "../gfx/sysfont-box.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
 import { KFiles } from "../vfs/kfiles.ts";
@@ -20,6 +22,8 @@ function env(): SysEnv & { warnings: string[] } {
     cpu: new KCPU(new AddressSpace()),
     gfx: new Gfx(),
     files: new KFiles({ install, userData: new MemFS(), game: "G" }),
+    jpeg: new JpegCache(),
+    sysFontRenderer: new BoxSysFontRenderer(),
     host: new NullHost(),
     warn: (m) => warnings.push(m),
     warnings,

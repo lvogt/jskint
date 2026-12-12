@@ -1,11 +1,11 @@
 // Differential testing of SysFuncs against the reference (cases of the original SysFunc() as
 // wasm, see test/reference/ref-sys.ts): both sides start from the same registers and the same
 // memory blocks at the same addresses, run one SysFunc and must end in the same state. Cases
-// where the TypeScript side faults (MemoryFault, RegisterFault: C would touch memory outside
-// the blocks) are discarded without running the reference.
+// where the TypeScript side faults (MemoryFault, RegisterFault, HandleFault: C would touch
+// memory outside the blocks) are discarded without running the reference.
 import { MemoryFault } from "../../src/core/address-space.ts";
 import { REG_0, REG_1, REG_2, REG_80, REG_88, REG_96 } from "../../src/core/constants.ts";
-import { RegisterFault } from "../../src/core/sys/args.ts";
+import { HandleFault, RegisterFault } from "../../src/core/sys/args.ts";
 import { sysLabel } from "../../src/core/sys/dispatch.ts";
 import { prng } from "../cpu/differential.ts";
 import type { RefSys } from "../reference/ref-sys.ts";
@@ -134,7 +134,8 @@ function describeCase(fn: number, c: SysCase, seed: number): string {
   return `${sysLabel(fn)} (seed ${String(seed)})\n  ${regs}\n  R88-R95: ${bytes}`;
 }
 
-const isFault = (e: unknown): boolean => e instanceof MemoryFault || e instanceof RegisterFault;
+const isFault = (e: unknown): boolean =>
+  e instanceof MemoryFault || e instanceof RegisterFault || e instanceof HandleFault;
 
 /**
  * Runs `runs` random cases of SysFunc `fn` on both sides and throws on the first difference.

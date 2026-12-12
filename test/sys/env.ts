@@ -4,6 +4,8 @@ import { AddressSpace } from "../../src/core/address-space.ts";
 import { REG_0, REG_1, REG_2 } from "../../src/core/constants.ts";
 import { KCPU } from "../../src/core/cpu/cpu.ts";
 import { Gfx } from "../../src/core/gfx/gfx.ts";
+import { JpegCache } from "../../src/core/gfx/jpeg.ts";
+import { BoxSysFontRenderer } from "../../src/core/gfx/sysfont-box.ts";
 import { KE } from "../../src/core/ke.ts";
 import { KMemory } from "../../src/core/memory.ts";
 import type { SysEnv } from "../../src/core/sys/env.ts";
@@ -56,6 +58,8 @@ export function createTestEnv(
     cpu,
     gfx: new Gfx(),
     files: new KFiles({ install, userData: new MemFS(), game: "GAME" }),
+    jpeg: new JpegCache(),
+    sysFontRenderer: new BoxSysFontRenderer(),
     host: new NullHost(),
     warn: (message: string) => {
       warnings.push(message);

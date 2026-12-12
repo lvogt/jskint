@@ -120,10 +120,10 @@ function extractGraphics(): string {
 
 /**
  * The SysFunc() cases compiled into the SysFunc reference module (sys-ref.wasm), by SYS_*
- * name. Add a group's cases when porting it (reference/sys.h and reference/sys-harness.c
- * provide what they call).
+ * name, per group (src/core/sys). Add a group's cases when porting it (reference/sys.h and
+ * reference/sys-harness.c provide what they call).
  */
-const SYS_REF_CASES = [
+const SYS_REF_CASES_STRING_MEM = [
   "SYS_STRCAT",
   "SYS_MEMCPY",
   "SYS_MEMMOVE",
@@ -146,6 +146,15 @@ const SYS_REF_CASES = [
   "SYS_MEMSET200",
   "SYS_MEMSET400",
   "SYS_MEMCMP00",
+];
+const SYS_REF_CASES_FILES: string[] = [];
+const SYS_REF_CASES_GRAPHICS: string[] = [];
+const SYS_REF_CASES_SYSTEM: string[] = [];
+const SYS_REF_CASES = [
+  ...SYS_REF_CASES_STRING_MEM,
+  ...SYS_REF_CASES_FILES,
+  ...SYS_REF_CASES_GRAPHICS,
+  ...SYS_REF_CASES_SYSTEM,
 ];
 
 /** Functions of pmach.c the compiled SysFunc() cases call, by name (whole definitions). */

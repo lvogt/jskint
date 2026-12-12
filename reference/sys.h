@@ -16,4 +16,10 @@ size_t strlen(const char *s);
 int memcmp(const void *a, const void *b, size_t n);
 void *memmove(void *d, const void *s, size_t n);
 
+/* ---- files, memory, printing (src/core/sys/files.ts) ---- */
+
+/* ---- graphics and text (src/core/sys/graphics.ts) ---- */
+
+/* ---- system (src/core/sys/system.ts) ---- */
+
 #endif

@@ -10,6 +10,14 @@ export class RegisterFault extends RangeError {
 }
 
 /**
+ * A SysFunc got a handle (bitmap, .KE, memory block ...) that is not one the port handed out.
+ * C uses whatever DWORD it gets as a pointer and crashes or corrupts memory.
+ */
+export class HandleFault extends Error {
+  override name = "HandleFault";
+}
+
+/**
  * C `GETREGD(4*(DWORD)GETREGB(sel))`: the base pointer of the memblk that byte register `sel`
  * selects (0 = R0 = the .KE block, 1 = R1, 2 = R2; other values take whichever DWORD
  * register `4*b` is, as in C).
