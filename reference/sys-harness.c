@@ -9,8 +9,8 @@
  * size at the same addresses on the TypeScript side, so pointers mean the same on both.
  *
  * The C library functions follow what the port assumes of msvcrt.dll (kint.exe's runtime,
- * see src/core/sys/cmem.ts): memcpy behaves like memmove, strcmp / _stricmp return -1, 0
- * or 1, _stricmp folds only A-Z (the "C" locale).
+ * see src/core/sys/cmem.ts): memcpy behaves like memmove, strcmp returns -1, 0 or 1,
+ * _stricmp returns f - l and folds only A-Z (the "C" locale).
  */
 #include "main.h"
 #include "pmach.h"
@@ -77,7 +77,7 @@ static int compare(const char *a, const char *b, int fold) {
       if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
       if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
     }
-    if (x != y) return x < y ? -1 : 1;
+    if (x != y) return fold ? (int)x - (int)y : (x < y ? -1 : 1);
     if (!x) return 0;
   }
 }

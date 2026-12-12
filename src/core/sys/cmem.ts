@@ -6,9 +6,11 @@
  * - `memcpy` = `memmove`: msvcrt's memcpy handles overlapping ranges like memmove (unverified
  *   assumption). `strcpy` / `strcat` with overlapping strings are undefined in C; here they
  *   move the bytes like memmove as well.
- * - `strcmp` / `_stricmp` return -1, 0 or 1 (msvcrt's x86 code; unverified assumption) and
- *   compare unsigned bytes. `_stricmp` folds only A-Z: kint.exe never calls setlocale, so
- *   msvcrt stays in the "C" locale.
+ * - `strcmp` returns -1, 0 or 1 (msvcrt's x86 code; unverified assumption). `_stricmp`
+ *   returns the difference of the first differing bytes after folding, `f - l`, as the
+ *   CRT's `__ascii_stricmp` does (unverified assumption), so SYS_STRICMP's R95 can be any
+ *   byte. Both compare unsigned bytes. `_stricmp` folds only A-Z: kint.exe never calls
+ *   setlocale, so msvcrt stays in the "C" locale.
  *
  * Faults: a function that writes or reads a whole range (memset, memmove, the copy of
  * strcpy) checks the range first and throws MemoryFault without changing anything; C writes
@@ -51,7 +53,7 @@ export function strcmp(space: AddressSpace, a: number, b: number): number {
   return compare(space, a, b, Number.POSITIVE_INFINITY, true, false);
 }
 
-/** msvcrt _stricmp in the "C" locale: A-Z compare as a-z; -1, 0 or 1. */
+/** msvcrt _stricmp in the "C" locale: A-Z compare as a-z; returns `f - l` (-255 ... 255). */
 export function stricmp(space: AddressSpace, a: number, b: number): number {
   return compare(space, a, b, Number.POSITIVE_INFINITY, true, true);
 }
@@ -84,7 +86,10 @@ function compare(
       if (x >= 0x41 && x <= 0x5a) x += 0x20;
       if (y >= 0x41 && y <= 0x5a) y += 0x20;
     }
-    if (x !== y) return x < y ? -1 : 1;
+    if (x !== y) {
+      if (fold) return x - y;
+      return x < y ? -1 : 1;
+    }
     if (string && x === 0) return 0;
   }
   return 0;

@@ -58,7 +58,7 @@ describe("C string and memory functions", () => {
     }).toThrow(MemoryFault);
   });
 
-  it("strcmp / _stricmp give -1, 0, 1 on unsigned bytes; _stricmp folds only A-Z", () => {
+  it("strcmp gives -1, 0, 1, _stricmp f - l, on unsigned bytes; _stricmp folds only A-Z", () => {
     const { space, a, b } = setup();
     const cmp = (f: typeof strcmp, x: string, y: string): number => {
       space.setCString(a, x);
@@ -71,8 +71,10 @@ describe("C string and memory functions", () => {
     expect(cmp(strcmp, "\xe9", "a")).toBe(1); // unsigned
     expect(cmp(strcmp, "ABC", "abc")).toBe(-1);
     expect(cmp(stricmp, "ABC", "abc")).toBe(0);
-    expect(cmp(stricmp, "[", "a")).toBe(-1); // '[' (0x5B) vs 'a' (0x61): no folding of '['
-    expect(cmp(stricmp, "\xc9", "\xe9")).toBe(-1); // not folded in the "C" locale
+    expect(cmp(stricmp, "abc", "ABE")).toBe(-2); // 'c' - 'e'
+    expect(cmp(stricmp, "ab", "AB\xff")).toBe(-0xff);
+    expect(cmp(stricmp, "[", "a")).toBe(0x5b - 0x61); // no folding of '['
+    expect(cmp(stricmp, "\xc9", "\xe9")).toBe(0xc9 - 0xe9); // not folded in the "C" locale
   });
 
   it("comparisons read only up to the first difference", () => {
