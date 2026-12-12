@@ -1,0 +1,94 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  background: #222;
+  color: #eee;
+}
+
+#bar {
+  display: flex;
+  gap: 0.75em;
+  align-items: center;
+  padding: 0.3em 0.75em;
+  background: #333;
+}
+
+#bar .spacer {
+  flex: 1;
+}
+
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+#library {
+  padding: 1.5em;
+}
+
+#drop {
+  padding: 1em 1.5em;
+  border: 2px dashed #666;
+  border-radius: 8px;
+}
+
+#drop.over {
+  border-color: #9cf;
+  background: #2a3440;
+}
+
+#games {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75em;
+}
+
+button,
+.button {
+  display: inline-block;
+  padding: 0.3em 0.9em;
+  border: 1px solid #777;
+  border-radius: 4px;
+  background: #444;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The game's window: the canvas fills it, one KINT pixel per CSS pixel. */
+#window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+#window:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.kint-screen {
+  display: block;
+  outline: none;
+  /* crisp when the browser scales the canvas to device pixels */
+  image-rendering: pixelated;
+  cursor: default;
+}
+
+#message {
+  max-width: 40em;
+  white-space: pre-wrap;
+}
