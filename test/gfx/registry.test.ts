@@ -59,13 +59,25 @@ describe("BitmapRegistry", () => {
   it("hands out nonzero handles and lists newest first", () => {
     const reg = new BitmapRegistry();
     const a = reg.createHandle(4, 4);
-    const b = reg.createHandle(5, 5, true);
+    const b = must(reg.create(5, 5, true));
     const c = reg.createHandle(6, 6);
-    expect([a, b, c].every((h) => h > 0)).toBe(true);
-    expect(new Set([a, b, c]).size).toBe(3);
+    expect([a, c].every((h) => h > 0)).toBe(true);
+    expect(a).not.toBe(c);
     expect(reg.list().map((bm) => bm.physW)).toEqual([6, 5, 4]);
-    expect(reg.isSystem(must(reg.get(b)))).toBe(true);
+    expect(reg.isSystem(b)).toBe(true);
     expect(reg.isSystem(must(reg.get(a)))).toBe(false);
+  });
+
+  it("gives system bitmaps no handle, so K code cannot reach them", () => {
+    const reg = new BitmapRegistry();
+    const sys = must(reg.create(2, 2, true));
+    expect(reg.handle(sys)).toBe(0);
+    expect(reg.add(sys)).toBe(0); // already linked: stays a system bitmap
+    const h = reg.createHandle(1, 1);
+    for (let i = -2; i <= h + 2; i++) expect(reg.get(i)).not.toBe(sys);
+    expect(reg.size).toBe(2);
+    expect(reg.delete(sys)).toBe(true);
+    expect(reg.isSystem(sys)).toBe(false);
   });
 
   it("unlinks on delete and keeps deleted handles invalid", () => {
@@ -83,16 +95,30 @@ describe("BitmapRegistry", () => {
     expect(reg.deleteHandle(a)).toBe(true); // last
     expect(reg.list().map((bm) => bm.physW)).toEqual([4]);
     expect(reg.size).toBe(1);
+    expect(reg.delete(new Bitmap(1, 1))).toBe(false); // never linked
   });
 
-  it("treats 0 as the screen and as failure", () => {
+  it("skips 0 and live handles when the counter wraps around", () => {
+    const reg = new BitmapRegistry();
+    const low = [reg.createHandle(1, 1), reg.createHandle(1, 1)];
+    expect(low).toEqual([1, 2]);
+    // 2^32 - 3 allocations later:
+    (reg as unknown as { nextHandle: number }).nextHandle = 0xffffffff;
+    expect(reg.createHandle(1, 1)).toBe(0xffffffff);
+    expect(reg.createHandle(1, 1)).toBe(3); // not 0, 1 or 2
+  });
+
+  it("treats 0 as the screen and as failure, and reads handles as DWORDs", () => {
     const reg = new BitmapRegistry();
     expect(reg.get(0)).toBeNull();
+    expect(reg.get(0x100000000)).toBeNull();
     expect(reg.get(12345)).toBeUndefined();
     expect(reg.deleteHandle(0)).toBe(false);
     expect(reg.delete(null)).toBe(false);
     expect(reg.createHandle(30000, 1)).toBe(0); // linelen does not fit a WORD
-    expect(reg.createHandle(1, 65535)).not.toBe(0);
+    const h = reg.createHandle(1, 65535);
+    expect(h).not.toBe(0);
+    expect(reg.get(h + 0x100000000)).toBe(reg.get(h));
     expect(reg.size).toBe(1);
   });
 

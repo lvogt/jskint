@@ -8,26 +8,29 @@ export type BitmapHandle = number;
 /**
  * Port of CreateBMB() / DeleteBMB() and the `pbFirst` doubly linked list of all bitmaps.
  *
- * - Handles are nonzero integers handed out in increasing order (modulo 2^32, skipping 0 and
- *   live handles). Unlike C pointers they are not reused right after a delete, so a stale
- *   handle stays invalid (`get()` returns undefined) instead of aliasing a newer bitmap.
- * - `list()` is the C list: newest bitmap first.
- * - `sysBM = TRUE` (a Windows DIB section for the screen and GDI work bitmaps) gives an
- *   ordinary framebuffer-backed {@link Bitmap}: there is no GDI. The flag is only remembered
- *   (`isSystem`).
+ * - Every bitmap is in the list; `list()` is the C list: newest bitmap first.
+ * - Bitmaps K code can own (`sysBM = FALSE`: SYS_CREBM, LoadBMB, LoadJPEG) get handles:
+ *   nonzero integers handed out in increasing order (modulo 2^32, skipping 0 and live
+ *   handles). Unlike C pointers they are not reused right after a delete, so a stale handle
+ *   stays invalid (`get()` returns undefined) instead of aliasing a newer bitmap.
+ * - System bitmaps (`sysBM = TRUE`: the screen and the system font work bitmap, Windows DIB
+ *   sections in C) get no handle: K code never sees their pointers, so here no handle value
+ *   can reach them (SYS_DELBM with a guessed handle cannot delete the screen). Otherwise
+ *   they are ordinary framebuffer-backed bitmaps; `isSystem()` tells them apart.
  * - Where C `malloc` fails, or the size does not fit the structure (see `createBitmap`),
- *   `create` returns 0 / null.
+ *   `create` returns null.
  */
 export class BitmapRegistry {
-  /** Insertion ordered: oldest first. */
+  /** The list in creation order (oldest first). */
+  private readonly linked = new Set<Bitmap>();
   private readonly byHandle = new Map<BitmapHandle, Bitmap>();
   private readonly handleOf = new Map<Bitmap, BitmapHandle>();
   private readonly system = new Set<Bitmap>();
   private nextHandle = 1;
 
-  /** Number of live bitmaps. */
+  /** Number of live bitmaps (system bitmaps included). */
   get size(): number {
-    return this.byHandle.size;
+    return this.linked.size;
   }
 
   /**
@@ -40,29 +43,32 @@ export class BitmapRegistry {
     return bm;
   }
 
-  /** `create`, returning the handle (0 on failure) as SYS_CREBM hands it to the K program. */
-  createHandle(w: number, h: number, sysBM = false): BitmapHandle {
-    return this.handle(this.create(w, h, sysBM));
+  /** CreateBMB(w, h, FALSE), returning the handle (0 on failure) as SYS_CREBM does. */
+  createHandle(w: number, h: number): BitmapHandle {
+    return this.handle(this.create(w, h));
   }
 
   /**
-   * Links a bitmap created elsewhere (LoadBMB, LoadJPEG, ...) at the front of the list
-   * (C: these functions call CreateBMB themselves) and returns its handle; the handle of a
-   * bitmap that is already linked.
+   * Links a bitmap created elsewhere (LoadBMB, LoadJPEG, ...: C calls CreateBMB inside them)
+   * at the front of the list and returns its handle (0 for a system bitmap). A bitmap that is
+   * already linked keeps its place, handle and kind.
    */
   add(bm: Bitmap, sysBM = false): BitmapHandle {
-    const known = this.handleOf.get(bm);
-    if (known !== undefined) return known;
+    if (this.linked.has(bm)) return this.handle(bm);
+    this.linked.add(bm);
+    if (sysBM) {
+      this.system.add(bm);
+      return 0;
+    }
     let h = this.nextHandle;
     while (h === 0 || this.byHandle.has(h)) h = (h + 1) >>> 0;
     this.nextHandle = (h + 1) >>> 0;
     this.byHandle.set(h, bm);
     this.handleOf.set(bm, h);
-    if (sysBM) this.system.add(bm);
     return h;
   }
 
-  /** The handle of a linked bitmap, 0 if it is not (or no longer) in the list. */
+  /** The handle of a linked bitmap; 0 for system bitmaps and bitmaps not (or no longer) linked. */
   handle(bm: Bitmap | null): BitmapHandle {
     return (bm ? this.handleOf.get(bm) : undefined) ?? 0;
   }
@@ -73,22 +79,26 @@ export class BitmapRegistry {
    * valid (C: undefined behaviour; the caller decides what to do).
    */
   get(handle: BitmapHandle): Bitmap | null | undefined {
-    if (handle === 0) return null;
-    return this.byHandle.get(handle >>> 0);
+    const h = handle >>> 0;
+    return h === 0 ? null : this.byHandle.get(h);
   }
 
   isSystem(bm: Bitmap): boolean {
     return this.system.has(bm);
   }
 
-  /** Port of DeleteBMB(): unlinks the bitmap. False if it was not linked (C: NULL is a no-op). */
+  /**
+   * Port of DeleteBMB(): unlinks the bitmap. False if it was not linked (C: NULL is a no-op).
+   * Deleting the screen goes through `Gfx.deleteBitmap`, which also clears `kBuf`.
+   */
   delete(bm: Bitmap | null): boolean {
-    if (!bm) return false;
-    const h = this.handleOf.get(bm);
-    if (h === undefined) return false;
-    this.byHandle.delete(h);
-    this.handleOf.delete(bm);
+    if (!bm || !this.linked.delete(bm)) return false;
     this.system.delete(bm);
+    const h = this.handleOf.get(bm);
+    if (h !== undefined) {
+      this.byHandle.delete(h);
+      this.handleOf.delete(bm);
+    }
     return true;
   }
 
@@ -99,11 +109,12 @@ export class BitmapRegistry {
 
   /** The bitmaps newest first, as walking `pbFirst`->`pNext` visits them. */
   list(): Bitmap[] {
-    return [...this.byHandle.values()].reverse();
+    return [...this.linked].reverse();
   }
 
   /** The loop of SysCleanup(): deletes every bitmap, newest first. */
   deleteAll(): void {
+    this.linked.clear();
     this.byHandle.clear();
     this.handleOf.clear();
     this.system.clear();
