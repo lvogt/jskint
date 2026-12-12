@@ -192,18 +192,35 @@ function readCentralDirectory(bytes: Uint8Array, view: DataView): ZipEntry[] {
   return entries;
 }
 
+/**
+ * The end of central directory record: the last signature whose comment fits in the file and
+ * whose central directory lies before it, starting with a central header. (The archive
+ * comment may itself contain an EOCD signature.)
+ */
 function findEOCD(bytes: Uint8Array, view: DataView): number {
   const last = bytes.length - EOCD_SIZE;
   const first = Math.max(0, last - 0xffff);
   for (let p = last; p >= first; p--) {
     if (
       view.getUint32(p, true) === SIG_EOCD &&
-      p + EOCD_SIZE + view.getUint16(p + 20, true) <= bytes.length
+      p + EOCD_SIZE + view.getUint16(p + 20, true) <= bytes.length &&
+      centralDirectoryFits(view, p)
     ) {
       return p;
     }
   }
   throw new ZipError("Not a zip file");
+}
+
+function centralDirectoryFits(view: DataView, eocd: number): boolean {
+  const count = view.getUint16(eocd + 10, true);
+  const cdSize = view.getUint32(eocd + 12, true);
+  const cdOffset = view.getUint32(eocd + 16, true);
+  if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    return true; // zip64: checked when its record is read
+  }
+  if (cdOffset + cdSize > eocd) return false;
+  return count === 0 || view.getUint32(cdOffset, true) === SIG_CENTRAL;
 }
 
 function safeNumber(value: bigint): number {

@@ -60,6 +60,21 @@ describe("ZipArchive", () => {
     expect(() => ZipArchive.open(new Uint8Array(100))).toThrow(ZipError);
     expect(() => ZipArchive.open(new Uint8Array(5))).toThrow(ZipError);
   });
+
+  it("skips an end-of-directory signature inside the archive comment", async () => {
+    const zip = await writeZip([{ path: "a", data: Uint8Array.of(1, 2, 3), mtime: 0 }]);
+    const fake = new Uint8Array(30); // EOCD of 7 entries at offset 0, then 8 bytes of comment
+    const fv = new DataView(fake.buffer);
+    fv.setUint32(0, 0x06054b50, true);
+    fv.setUint16(10, 7, true);
+    fv.setUint32(12, 46, true);
+    const bytes = new Uint8Array(zip.length + fake.length);
+    bytes.set(zip);
+    bytes.set(fake, zip.length);
+    new DataView(bytes.buffer).setUint16(zip.length - 2, fake.length, true); // comment length
+    const archive = ZipArchive.open(bytes);
+    expect(archive.entries.map((e) => e.name)).toEqual(["a"]);
+  });
 });
 
 describe("ZipArchive with damaged or unsupported entries", () => {
