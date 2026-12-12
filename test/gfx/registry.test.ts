@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { Bitmap, createBitmap } from "../../src/core/gfx/bitmap.ts";
-import { Gfx } from "../../src/core/gfx/gfx.ts";
+import { Gfx, GfxError } from "../../src/core/gfx/gfx.ts";
 import { BitmapRegistry } from "../../src/core/gfx/registry.ts";
 import { createRefGfx } from "../reference/ref-gfx.ts";
 
@@ -151,5 +151,27 @@ describe("Gfx screen bitmap", () => {
     g.deleteAllBitmaps();
     expect(g.kBuf).toBeNull();
     expect(g.bitmaps.size).toBe(0);
+  });
+
+  it("sets the logical size without touching the clip rectangle", () => {
+    const s = must(new Gfx().createScreen(30, 20, 0x10000 + 12, 9));
+    expect([s.physW, s.physH, s.logW, s.logH]).toEqual([30, 20, 12, 9]);
+    expect([s.clipX1, s.clipY1, s.clipX2, s.clipY2]).toEqual([0, 0, 30, 20]);
+  });
+
+  it("sizes the screen like InitScreen", () => {
+    const g = new Gfx();
+    expect(() => g.initScreen(1920, 1080, -1, -1)).toThrow(GfxError);
+    const s1 = must(g.initScreen(1920, 1080, 0, 0)); // start-up
+    expect([s1.physW, s1.physH, s1.logW, s1.logH]).toEqual([3072, 2048, 0, 0]);
+    s1.logW = 800;
+    s1.logH = 600;
+    const s2 = must(g.initScreen(1920, 1080, -1, -1)); // keeps the logical size
+    expect(g.kBuf).toBe(s2);
+    expect([s2.physW, s2.physH, s2.logW, s2.logH]).toEqual([3072, 2048, 800, 600]);
+    const s3 = must(g.initScreen(3840, 1000, 1024, 2100)); // display or request beyond 3072 x 2048
+    expect([s3.physW, s3.physH, s3.logW, s3.logH]).toEqual([3840, 2100, 1024, 2100]);
+    expect([s3.clipX2, s3.clipY2]).toEqual([3840, 2100]);
+    expect(g.bitmaps.list()).toEqual([s3]);
   });
 });

@@ -65,15 +65,49 @@ export class Gfx {
   tapbits = 0;
 
   /**
-   * The screen bitmap part of InitScreen(): deletes the old `kBuf`, creates a new one (a
-   * system bitmap, zero = black) of the physical size w x h and returns it (null if it cannot
-   * be created, where C shows "Failed creating screen BITMAP" and exits). Sizing the screen
-   * (the 3072 x 2048 minimum) and presenting it is the platform's job.
+   * Creates the screen bitmap: deletes the old `kBuf` and creates a new one, a system bitmap
+   * (zero = black) of physW x physH pixels whose logical size is then set to logW x logH (as
+   * WORDs). As in InitScreen, only `logW`/`logH` change: the clip rectangle stays the
+   * physical size. Returns null if the bitmap cannot be created (C: "Failed creating screen
+   * BITMAP" and exit), leaving `kBuf` null. See `initScreen` for the sizes C chooses.
    */
-  createScreen(w: number, h: number): Bitmap | null {
-    this.bitmaps.delete(this.kBuf);
-    this.kBuf = this.bitmaps.create(w, h, true);
-    return this.kBuf;
+  createScreen(physW: number, physH: number, logW = physW, logH = physH): Bitmap | null {
+    this.deleteBitmap(this.kBuf);
+    const screen = this.bitmaps.create(physW, physH, true);
+    this.kBuf = screen;
+    if (screen) {
+      screen.logW = logW & 0xffff;
+      screen.logH = logH & 0xffff;
+    }
+    return screen;
+  }
+
+  /**
+   * The bitmap part of InitScreen(minW, minH) (main.c). The physical size is the largest of
+   * the display size (`displayW` x `displayH`, GetDeviceCaps HORZRES / VERTRES), the
+   * requested size and 3072 x 2048; the logical size is the requested size (WORDs: at
+   * start-up InitScreen(0, 0) gives 0 x 0 until K code sets it). minW = -1 keeps the old
+   * screen's logical size (C dereferences `kBuf`: there must be one).
+   *
+   * Left to the caller: if there was a screen before, C posts KHDR_SCREEN_CHANGE to the K
+   * program. PhysicalScreenSizeIndex, which C derives here from the physical size (always 5
+   * then), is not computed.
+   */
+  initScreen(displayW: number, displayH: number, minW: number, minH: number): Bitmap | null {
+    let ow: number;
+    let oh: number;
+    if (minW === -1) {
+      if (!this.kBuf) throw new GfxError("InitScreen(-1, -1) without a screen");
+      ow = this.kBuf.logW;
+      oh = this.kBuf.logH;
+      minW = minH = 0;
+    } else {
+      ow = minW;
+      oh = minH;
+    }
+    const physW = Math.max(displayW, minW, 3 * 1024);
+    const physH = Math.max(displayH, minH, 2 * 1024);
+    return this.createScreen(physW, physH, ow, oh);
   }
 
   /**
