@@ -2,10 +2,12 @@
 // arithmetic, so results are identical on every platform. Floats are passed and returned as
 // their 32-bit patterns (C: KFf4 reinterpreted as DWORD).
 //
-// Literal port, including its quirks (rounding, NaN handling, zero * inf = inf, ...). All
+// Literal port (`kf*Literal`), including its quirks (rounding, NaN handling, zero * inf = inf, ...). All
 // intermediates provably stay below 2^32 (KFu4 values are kept as unsigned numbers, wrapping
 // subtractions use `>>> 0`), so plain numbers are used; the only 64-bit product (KFmul) is split
 // exactly into 32-bit halves.
+
+import { f32ToU32, u32ToF32 } from "./bits.ts";
 
 const HIDDEN = 1 << 26; // 1 << (24 - 1 + 3): hidden bit position with 3 guard bits
 const QNAN = 1 << 22; // 1 << (24 - 2)
@@ -357,15 +359,15 @@ function unpack(x: number, zeroIsSpecial: boolean): Unpacked {
   return { s, e, f, c };
 }
 
-export function kfAdd(a: number, b: number): number {
+export function kfAddLiteral(a: number, b: number): number {
   return addSub(a >>> 0, b >>> 0, false);
 }
 
-export function kfSub(a: number, b: number): number {
+export function kfSubLiteral(a: number, b: number): number {
   return addSub(a >>> 0, b >>> 0, true);
 }
 
-export function kfMul(a: number, b: number): number {
+export function kfMulLiteral(a: number, b: number): number {
   const A = unpack(a >>> 0, false);
   const B = unpack(b >>> 0, false);
   let rS = A.s ^ B.s;
@@ -448,7 +450,7 @@ function finish(rS: number, rC: number, rE: number, rF: number): number {
   }
 }
 
-export function kfDiv(a: number, b: number): number {
+export function kfDivLiteral(a: number, b: number): number {
   const A = unpack(a >>> 0, false);
   const B = unpack(b >>> 0, false);
   let rS = A.s ^ B.s;
@@ -526,7 +528,7 @@ export function kfNeg(a: number): number {
   return (a ^ SIGN) >>> 0;
 }
 
-export function kfSqr(a: number): number {
+export function kfSqrLiteral(a: number): number {
   a >>>= 0;
   const A = unpack(a, true);
   let rS: number;
@@ -581,4 +583,77 @@ export function kfSqr(a: number): number {
     }
   }
   return finish(rS, rC, rE, rF);
+}
+
+// Fast paths. For normal operands, `Math.fround(x op y)` is the correctly rounded float result
+// (a double holds the exact product, and double rounding is harmless for + - * / sqrt since
+// 53 >= 2 * 24 + 2). float.c also rounds to nearest even with a sticky bit, so whenever that
+// result is normal too, the bits are the same. Exceptions take the literal port: zeros,
+// denormals, inf/NaN operands or results, and KFadd of same-sign operands whose exponents
+// differ by more than 3 (KFadd drops the sticky bit there). kfloat.test.ts checks the fast
+// paths against the literal port.
+
+const exponent = (x: number): number => (x >>> 23) & 255;
+const isNormal = (x: number): boolean => {
+  const e = exponent(x);
+  return e !== 0 && e !== 255;
+};
+
+/** Bits of `r` if it is a normal float, else -1. */
+function normalBits(r: number): number {
+  const bits = f32ToU32(r);
+  const e = exponent(bits);
+  return e !== 0 && e !== 255 ? bits : -1;
+}
+
+export function kfAdd(a: number, b: number): number {
+  a >>>= 0;
+  b >>>= 0;
+  if (isNormal(a) && isNormal(b)) {
+    const ediff = exponent(a) - exponent(b);
+    if ((a ^ b) >>> 31 !== 0 || (ediff <= 3 && ediff >= -3)) {
+      const bits = normalBits(Math.fround(u32ToF32(a) + u32ToF32(b)));
+      if (bits >= 0) return bits;
+    }
+  }
+  return kfAddLiteral(a, b);
+}
+
+export function kfSub(a: number, b: number): number {
+  a >>>= 0;
+  b >>>= 0;
+  if (isNormal(a) && isNormal(b)) {
+    const bits = normalBits(Math.fround(u32ToF32(a) - u32ToF32(b)));
+    if (bits >= 0) return bits;
+  }
+  return kfSubLiteral(a, b);
+}
+
+export function kfMul(a: number, b: number): number {
+  a >>>= 0;
+  b >>>= 0;
+  if (isNormal(a) && isNormal(b)) {
+    const bits = normalBits(Math.fround(u32ToF32(a) * u32ToF32(b)));
+    if (bits >= 0) return bits;
+  }
+  return kfMulLiteral(a, b);
+}
+
+export function kfDiv(a: number, b: number): number {
+  a >>>= 0;
+  b >>>= 0;
+  if (isNormal(a) && isNormal(b)) {
+    const bits = normalBits(Math.fround(u32ToF32(a) / u32ToF32(b)));
+    if (bits >= 0) return bits;
+  }
+  return kfDivLiteral(a, b);
+}
+
+export function kfSqr(a: number): number {
+  a >>>= 0;
+  if (isNormal(a) && a >>> 31 === 0) {
+    const bits = normalBits(Math.fround(Math.sqrt(u32ToF32(a))));
+    if (bits >= 0) return bits;
+  }
+  return kfSqrLiteral(a);
 }
