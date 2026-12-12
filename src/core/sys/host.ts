@@ -123,13 +123,13 @@ export interface Host {
    */
   musicPlaying(): boolean;
 
-  // ---- Clipboard (hooks only for now: NullHost reads "" and ignores writes) ------------------
+  // ---- Clipboard (hooks only for now: NullHost has no text and ignores writes) ---------------
 
   /** SYS_GETSYSTEMDATA 8: put text on the clipboard. */
   writeClipboard(text: string): void;
 
-  /** SYS_GETSYSTEMDATA 9: the clipboard text, "" if there is none (C: CF_TEXT unavailable). */
-  readClipboard(): string;
+  /** SYS_GETSYSTEMDATA 9: the clipboard text, null if there is none (C: CF_TEXT unavailable). */
+  readClipboard(): string | null;
 }
 
 /**
@@ -232,7 +232,7 @@ export class NullHost implements Host {
     // dummy clipboard (for now also in the browser)
   }
 
-  readClipboard(): string {
-    return "";
+  readClipboard(): string | null {
+    return null;
   }
 }

@@ -99,8 +99,8 @@ APIs, no `async`. Use the existing modules (gfx, vfs) instead of re-porting thei
   (R15 = 0; R14 ... R11 = 0), SYS_PRINTBEGPAGE / ENDPAGE return 0 in R95, the others do nothing.
 - SYS_MAKESHARECOPY: returns -1 in R14 (error) for both phases; copies nothing.
 - SYS_GETSYSTEMDATA 8 / 9 (clipboard): only the hooks `host.writeClipboard` /
-  `host.readClipboard` (NullHost: ignore, ""). Sub-function 9 writes what the hook returns
-  (C's length check against R39 applies).
+  `host.readClipboard` (NullHost: ignore writes, no text). Sub-function 9 writes what the
+  hook returns (C's length check against R39 applies); null (no text) leaves the buffer alone.
 - SYS_GETSYSTEMDATA 0 / 1 / 2: virtual Windows-style strings (AppData path, program path in
   the C format, e.g. `C:\EKS\<game>\`; OS text naming JSKINT and its version).
 - SYS_SETWINDOWPOS is ignored; SYS_GETWINDOWPOS reports `host.windowPos()`.

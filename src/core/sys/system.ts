@@ -12,8 +12,8 @@
  *   version bytes 0), `OSctrl_cmdSTR` is "Ctrl" (GetKeyNameText on an English Windows; this
  *   is unverified for other languages), followed by the extra 0 byte of the Windows build.
  * - Sub 8 / 9 (clipboard) only call `host.writeClipboard` / `host.readClipboard`. Text
- *   crosses as Latin-1 (CF_TEXT is ANSI text; characters above U+00FF become '?'). C leaves
- *   the buffer alone when the clipboard has no text; here "" (no text) writes an empty string.
+ *   crosses as Latin-1 (CF_TEXT is ANSI text; characters above U+00FF become '?'). Without
+ *   clipboard text (`readClipboard()` null) the buffer is left alone, as in C.
  * - Sub 10, 20-23: see `msvcrt.ts` (unverified).
  * - Sub 90: C stores the four DWORDs of whatever message KeyMsg looked at last, also when it
  *   returns FALSE (stale or uninitialized stack values); here they are 0 then.
@@ -65,7 +65,7 @@ import {
 import { sx16 } from "../cpu/bits.ts";
 import { drawSysFontText, freeSysFonts, initSysFonts } from "../gfx/sysfont.ts";
 import { decodeUtf8 } from "../vfs/utf8.ts";
-import { HandleFault, memblkPtr } from "./args.ts";
+import { HandleFault, memblkPtr, RegisterFault } from "./args.ts";
 import type { SysGroup } from "./env.ts";
 import { IniBuffer } from "./ini.ts";
 import { formatFixed16, mathBits } from "./msvcrt.ts";
@@ -95,7 +95,8 @@ export const systemSysFuncs: SysGroup = (env) => {
   /** `(char *)GETREGD(4*(DWORD)sel) + GETREGD(off)` with a selector given as a value. */
   const memblkAt = (sel: number, off: number): number => {
     const reg = 4 * sel;
-    if (reg > 252) throw new HandleFault(`memblk selector ${String(sel)} is beyond the registers`);
+    if (reg > 252)
+      throw new RegisterFault(`memblk selector ${String(sel)} is beyond the registers`);
     return (cpu.getRegU32(reg) + cpu.getRegU32(off)) >>> 0;
   };
 
@@ -143,8 +144,10 @@ export const systemSysFuncs: SysGroup = (env) => {
         break;
       }
       case 9: {
-        // read the clipboard TEXT to pMem (empty string if not available)
-        const bytes = latin1Bytes(host.readClipboard());
+        // read the clipboard TEXT to pMem (C: buffer untouched if there is no CF_TEXT)
+        const clip = host.readClipboard();
+        if (clip === null) break;
+        const bytes = latin1Bytes(clip);
         const siz = bytes.length + 1; // GlobalSize: with the NUL
         let n = bytes.indexOf(0);
         if (n < 0) n = bytes.length;

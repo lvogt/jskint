@@ -286,8 +286,17 @@ describe("SYS_GETSYSTEMDATA", () => {
     }
   });
 
-  it("9: without clipboard text (NullHost) the buffer becomes empty", () => {
+  it("9: without clipboard text (NullHost) the buffer is left alone, as in C", () => {
     const env = createTestEnv();
+    putString(env, 0x100, "old");
+    env.cpu.setRegU16(REG_39, 20);
+    sysData(env, 9);
+    expect(getString(env, 0x100)).toBe("old");
+  });
+
+  it("9: empty clipboard text gives an empty string", () => {
+    const env = createTestEnv();
+    vi.spyOn(env.host, "readClipboard").mockReturnValue("");
     putString(env, 0x100, "old");
     env.cpu.setRegU16(REG_39, 20);
     sysData(env, 9);
