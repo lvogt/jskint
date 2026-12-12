@@ -1,6 +1,16 @@
 // Graphics context: the global state of KINT's graphics layer (pmach.c globals) and
 // SetupBMD / SetupBMS.
-import type { Bitmap } from "./bitmap.ts";
+import {
+  type Bitmap,
+  BMO_90,
+  BMO_180,
+  BMO_270,
+  BMO_F90,
+  BMO_F180,
+  BMO_F270,
+  BMO_FNORMAL,
+  BMO_NORMAL,
+} from "./bitmap.ts";
 import type { Fonts } from "./font.ts";
 import { BitmapRegistry } from "./registry.ts";
 import type { SysFonts } from "./sysfont.ts";
@@ -33,8 +43,12 @@ export class Gfx {
   curFont = 0;
   /** The loaded `fonts` file (SysStartup), see font.ts. */
   fonts: Fonts | null = null;
-  /** Called where the C code calls InvalidateScreen() (x1, y1, x2, y2). */
-  onInvalidate: ((x1: number, y1: number, x2: number, y2: number) => void) | null = null;
+  /**
+   * Called where the C code calls InvalidateRect() in InvalidateScreen(): with the changed
+   * rectangle of the screen bitmap in physical pixels (`left, top` inclusive, `right, bottom`
+   * exclusive; see `screenRect`).
+   */
+  onInvalidate: ((left: number, top: number, right: number, bottom: number) => void) | null = null;
   /** Called where the C code calls SystemMessage(). */
   onSystemMessage: ((msg: string) => void) | null = null;
 
@@ -142,9 +156,16 @@ export class Gfx {
     return old;
   }
 
-  /** `bmD == kBuf` followed by InvalidateScreen(). */
+  /**
+   * `bm == kBuf` followed by InvalidateScreen(x1, y1, x2, y2). For an invalid screen
+   * orientation C reports SOerr() and invalidates an uninitialised RECT; here the whole screen.
+   */
   invalidate(bm: Bitmap, x1: number, y1: number, x2: number, y2: number): void {
-    if (bm === this.kBuf) this.onInvalidate?.(x1, y1, x2, y2);
+    if (bm !== this.kBuf) return;
+    const rect = screenRect(bm, x1, y1, x2, y2);
+    if (!rect) this.soErr(bm);
+    const [left, top, right, bottom] = rect ?? [0, 0, bm.physW, bm.physH];
+    this.onInvalidate?.(left, top, right, bottom);
   }
 
   /** Port of SOerr(): reports an invalid orientation. */
@@ -159,6 +180,43 @@ export class Gfx {
     const b = bm ?? this.kBuf;
     if (!b) throw new GfxError("no screen bitmap");
     return b;
+  }
+}
+
+/**
+ * The rectangle InvalidateScreen() passes to InvalidateRect(): the logical rectangle
+ * (x1, y1)-(x2, y2) of the screen bitmap with its corners sorted, mapped to physical pixels by
+ * the screen's orientation. Undefined for an invalid orientation.
+ */
+export function screenRect(
+  screen: Bitmap,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): [left: number, top: number, right: number, bottom: number] | undefined {
+  if (x1 > x2) [x1, x2] = [x2, x1];
+  if (y1 > y2) [y1, y2] = [y2, y1];
+  const { logW, logH } = screen;
+  switch (screen.orient) {
+    case BMO_NORMAL:
+      return [x1, y1, x2, y2];
+    case BMO_180:
+      return [logW - x2, logH - y2, logW - x1, logH - y1];
+    case BMO_90:
+      return [y1, logW - x2, y2, logW - x1];
+    case BMO_270:
+      return [logH - y2, x1, logH - y1, x2];
+    case BMO_FNORMAL:
+      return [logW - x2, y1, logW - x1, y2];
+    case BMO_F180:
+      return [x1, logH - y2, x2, logH - y1];
+    case BMO_F90:
+      return [logH - y2, logW - x2, logH - y1, logW - x1];
+    case BMO_F270:
+      return [y1, x1, y2, x2];
+    default:
+      return undefined;
   }
 }
 

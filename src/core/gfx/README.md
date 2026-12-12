@@ -26,8 +26,10 @@ Colours passed to the drawing functions are `0x00BBGGRR` DWORDs (as in the K cod
 means "none" for fill/edge. A `Gfx` object carries the C globals (one per running game); every
 function takes it as the first argument and a `Bitmap | null` where null is the screen
 (`gfx.kBuf`). Where C calls `InvalidateScreen(x1, y1, x2, y2)` for the screen bitmap,
-`gfx.onInvalidate` is called with the same arguments. SYS_ALPHABLEND is
-`gfx.setAlphaBlend(d)`, which keeps `alphaBlendS = 255 - alphaBlendD`.
+`gfx.onInvalidate(left, top, right, bottom)` gets the rectangle InvalidateScreen passes to
+InvalidateRect: corners sorted, in physical pixels of `kBuf` (mapped by its orientation, see
+`screenRect`), right/bottom exclusive. SYS_ALPHABLEND is `gfx.setAlphaBlend(d)`, which keeps
+`alphaBlendS = 255 - alphaBlendD`.
 
 C pointers into pixel memory (`Tdpbits`, `pD`, ...) are byte offsets into `Bitmap.bits` /
 `.and`. They may leave the array while stepping; only dereferences matter, and out-of-range
@@ -198,8 +200,8 @@ canvas as coverage.
 ## Not ported (platform layer, step 8 / syscalls, step 7)
 
 - `KPrintBMB` (printing is deferred).
-- `InvalidateScreen` itself and the screen size policy: the platform presents `gfx.kBuf`
-  (e.g. on a canvas) and listens to `onInvalidate`.
+- `InvalidateRect` and the window: the platform presents `gfx.kBuf` (e.g. on a canvas) and
+  repaints what `onInvalidate` reports.
 - The SYS_ handlers (register decoding, handle validation): step 7. `Bitmap.setOrient()` and
   `setClip()` are the bodies of SYS_ORIENTBM / SYS_CLIP.
 

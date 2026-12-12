@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Bitmap, BMO_90 } from "./bitmap.ts";
 import { colorizeBMB, hsl2rgb, rgb2hsl } from "./color.ts";
 import { pointBMB, rectBMB } from "./draw.ts";
-import { Gfx, GfxError } from "./gfx.ts";
+import { Gfx, GfxError, screenRect } from "./gfx.ts";
 
 describe("Bitmap", () => {
   it("pads lines to whole DWORDs", () => {
@@ -65,6 +65,45 @@ describe("drawing", () => {
     expect(() => {
       pointBMB(new Gfx(), null, 0, 0, 0);
     }).toThrow(GfxError);
+  });
+
+  it("reports the physical pixels a drawing changed on a screen in any orientation", () => {
+    for (let orient = 0; orient < 8; orient++) {
+      const g = new Gfx();
+      const screen = new Bitmap(8, 5);
+      screen.setOrient(orient);
+      g.kBuf = screen;
+      const seen: number[][] = [];
+      g.onInvalidate = (...r) => seen.push(r);
+      pointBMB(g, null, 1, 2, 0xffffff);
+      const changed = screen.bits.findIndex((b) => b !== 0);
+      const px = (changed % screen.linelen) / 3;
+      const py = Math.floor(changed / screen.linelen);
+      expect(seen, `orient ${String(orient)}`).toEqual([[px, py, px + 1, py + 1]]);
+    }
+  });
+
+  it("sorts the corners of an invalidated rectangle", () => {
+    const screen = new Bitmap(8, 5);
+    expect(screenRect(screen, 5, 4, 1, 2)).toEqual([1, 2, 5, 4]);
+    screen.setOrient(BMO_90); // logical 5x8
+    expect(screenRect(screen, 4, 7, 0, 1)).toEqual([1, 1, 7, 5]);
+    screen.orient = 8;
+    expect(screenRect(screen, 0, 0, 1, 1)).toBeUndefined();
+  });
+
+  it("invalidates the whole screen and reports SOerr for an invalid screen orientation", () => {
+    const g = new Gfx();
+    const screen = new Bitmap(8, 5);
+    g.kBuf = screen;
+    const seen: number[][] = [];
+    const messages: string[] = [];
+    g.onInvalidate = (...r) => seen.push(r);
+    g.onSystemMessage = (m) => messages.push(m);
+    screen.orient = 9;
+    g.invalidate(screen, 1, 1, 2, 2);
+    expect(seen).toEqual([[0, 0, 8, 5]]);
+    expect(messages).toEqual(["ERR SO: 9"]);
   });
 
   it("keeps AlphaBlendS at 255 - AlphaBlendD (SYS_ALPHABLEND)", () => {

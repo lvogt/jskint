@@ -6,7 +6,7 @@ import fc from "fast-check";
 import { expect } from "vitest";
 
 import { Bitmap } from "../../src/core/gfx/bitmap.ts";
-import { Gfx } from "../../src/core/gfx/gfx.ts";
+import { Gfx, screenRect } from "../../src/core/gfx/gfx.ts";
 import { prng } from "../cpu/differential.ts";
 import type { BitmapData, RefGfx } from "../reference/ref-gfx.ts";
 
@@ -243,7 +243,14 @@ export function runDifferential(
   op.ts(sides);
   compareBitmaps(world, r, handles, bms);
   expect(g.lineStyle, "LineStyle").toBe(r.x.getLineStyle() >>> 0);
-  expect(invalidations, "InvalidateScreen calls").toEqual(r.invalidations());
+  // The harness logs InvalidateScreen()'s arguments; the port reports InvalidateRect()'s.
+  const screen = g.kBuf;
+  const expected = screen
+    ? r
+        .invalidations()
+        .map(([x1 = 0, y1 = 0, x2 = 0, y2 = 0]) => screenRect(screen, x1, y1, x2, y2))
+    : [];
+  expect(invalidations, "InvalidateScreen calls").toEqual(expected);
   return true;
 }
 
