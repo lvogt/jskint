@@ -1,41 +1,18 @@
-// Tracks the port of SysFunc(): every case label of the original is either handled by a group
-// in SYS_GROUPS or still listed below under the part of step 7 that ports it. Remove numbers
-// from PENDING as their handlers land; the list must end up empty.
+// Tracks the port of SysFunc(): every case label of the original has a handler in one of the
+// groups of SYS_GROUPS, and no group handles a number the original does not have.
 import { describe, expect, it } from "vitest";
 
 import { SYS_NAMES, sysLabel } from "../../src/core/sys/dispatch.ts";
 import { SYS_GROUPS } from "../../src/core/sys/index.ts";
 import { createTestEnv } from "./env.ts";
 
-const range = (from: number, to: number): number[] =>
-  Array.from({ length: to - from + 1 }, (_, i) => from + i);
-
-const PENDING: Readonly<Record<string, readonly number[]>> = {
-  "system data, time, platform hooks": [
-    ...range(0x12, 0x14),
-    0x1e,
-    0x1f,
-    ...range(0x40, 0x44),
-    0x48,
-    0x49,
-    0x4a,
-    0x4f,
-    0x61,
-    0x62,
-  ],
-};
-
 describe("SysFunc coverage", () => {
   const env = createTestEnv();
   const handled = new Set(SYS_GROUPS.flatMap((group) => Object.keys(group(env)).map(Number)));
-  const pending = Object.values(PENDING).flat();
 
-  it("lists every not yet ported SysFunc exactly once", () => {
+  it("handles every SysFunc of KINT 5.0 and nothing else", () => {
     const labels = (fns: Iterable<number>): string[] => [...fns].map(sysLabel);
-    expect(labels(pending.filter((fn) => handled.has(fn)))).toEqual([]); // ported: remove
-    expect(labels(new Set(pending)).length).toBe(pending.length); // no duplicates
-    const known = [...SYS_NAMES.keys()];
-    expect(labels(known.filter((fn) => !handled.has(fn) && !pending.includes(fn)))).toEqual([]);
-    expect(labels([...handled, ...pending].filter((fn) => !SYS_NAMES.has(fn)))).toEqual([]);
+    expect(labels([...SYS_NAMES.keys()].filter((fn) => !handled.has(fn)))).toEqual([]);
+    expect(labels([...handled].filter((fn) => !SYS_NAMES.has(fn)))).toEqual([]);
   });
 });
