@@ -8,6 +8,7 @@ import { JpegCache } from "../../src/core/gfx/jpeg.ts";
 import { BoxSysFontRenderer } from "../../src/core/gfx/sysfont-box.ts";
 import { KE } from "../../src/core/ke.ts";
 import { KMemory } from "../../src/core/memory.ts";
+import { MessageQueue } from "../../src/core/msg-queue.ts";
 import type { SysEnv } from "../../src/core/sys/env.ts";
 import { NullHost } from "../../src/core/sys/host.ts";
 import { createSys } from "../../src/core/sys/index.ts";
@@ -61,6 +62,7 @@ export function createTestEnv(
     jpeg: new JpegCache(),
     sysFontRenderer: new BoxSysFontRenderer(),
     host: new NullHost(),
+    messages: new MessageQueue(),
     warn: (message: string) => {
       warnings.push(message);
     },

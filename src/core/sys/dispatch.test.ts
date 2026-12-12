@@ -8,6 +8,7 @@ import { JpegCache } from "../gfx/jpeg.ts";
 import { BoxSysFontRenderer } from "../gfx/sysfont-box.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
+import { MessageQueue } from "../msg-queue.ts";
 import { KFiles } from "../vfs/kfiles.ts";
 import { MemFS } from "../vfs/memfs.ts";
 import { createSysFunc, SYS_NAMES, sysLabel } from "./dispatch.ts";
@@ -25,6 +26,7 @@ function env(): SysEnv & { warnings: string[] } {
     jpeg: new JpegCache(),
     sysFontRenderer: new BoxSysFontRenderer(),
     host: new NullHost(),
+    messages: new MessageQueue(),
     warn: (m) => warnings.push(m),
     warnings,
   };

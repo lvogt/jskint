@@ -424,14 +424,16 @@ describe("SYS_GETSYSTEMDATA", () => {
   it("90: the first key message in the four DWORDs at R0:R15, as KeyMsg finds it", () => {
     const env = createTestEnv();
     const msg = (cmd: number, arg1 = 0) => ({ cmd, arg1, arg2: 9, arg3: 0xffffffff });
-    env.host.keyQueue.push(
+    for (const m of [
       msg(KHDR_TIMER),
       msg(KHDR_CHAR, 1),
       msg(KHDR_POINTER_MOVE),
       msg(KHDR_KEY_UP, 2),
       msg(KHDR_IDLE),
       msg(KHDR_KEY_DOWN, 3),
-    );
+    ]) {
+      env.messages.push(m.cmd, m.arg1, m.arg2, m.arg3);
+    }
     const space = env.cpu.space;
     const at = env.ke.base + 0x200;
     const dwordsAt = (): number[] => [0, 4, 8, 12].map((o) => space.getU32(at + o));
@@ -439,23 +441,27 @@ describe("SYS_GETSYSTEMDATA", () => {
     expect(env.cpu.getRegU32(REG_16)).toBe(1);
     expect(dwordsAt()).toEqual([KHDR_KEY_UP, 2, 9, 0xffffffff]);
     // POINTER_MOVE, TIMER and IDLE are dropped, other messages stay queued
-    expect(env.host.keyQueue).toEqual([msg(KHDR_CHAR, 1), msg(KHDR_KEY_DOWN, 3)]);
+    expect(env.messages.toArray()).toEqual([msg(KHDR_CHAR, 1), msg(KHDR_KEY_DOWN, 3)]);
     sysData(env, 90, 0x200);
     expect(dwordsAt()).toEqual([KHDR_KEY_DOWN, 3, 9, 0xffffffff]);
-    // none left: R16 = 0 and (C: stale values) zeros
+    // no key message left: R16 = 0 and the last message looked at
     sysData(env, 90, 0x200);
     expect(env.cpu.getRegU32(REG_16)).toBe(0);
+    expect(dwordsAt()).toEqual([KHDR_CHAR, 1, 9, 0xffffffff]);
+    expect(env.messages.toArray()).toEqual([msg(KHDR_CHAR, 1)]);
+    // an empty queue (C: uninitialized values): zeros
+    env.messages.shift();
+    sysData(env, 90, 0x200);
     expect(dwordsAt()).toEqual([0, 0, 0, 0]);
-    expect(env.host.keyQueue).toEqual([msg(KHDR_CHAR, 1)]);
   });
 
   it("90: a buffer beyond the block faults before a message is taken", () => {
     const env = createTestEnv();
-    env.host.keyQueue.push({ cmd: KHDR_KEY_DOWN, arg1: 0, arg2: 0, arg3: 0 });
+    env.messages.push(KHDR_KEY_DOWN, 0, 0, 0);
     expect(() => {
       sysData(env, 90, env.mems[0]?.size ?? 0);
     }).toThrow(MemoryFault);
-    expect(env.host.keyQueue).toHaveLength(1);
+    expect(env.messages).toHaveLength(1);
   });
 
   it("an unknown sub-function does nothing; REG_13 / REG_14 stay untouched", () => {

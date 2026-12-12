@@ -1,19 +1,11 @@
 /**
  * What the SysFuncs need from the platform: the parts of KINT's main.c / midi.c that talk to
- * Windows (clock, window, sound, timer, message queue). The browser platform implements it
+ * Windows (clock, window, sound, timer). The browser platform implements it
  * (step 8); `NullHost` is a deterministic stand-in for tests and headless runs.
  *
  * All methods are synchronous; the K code waits for none of them. Texts are already decoded
  * (see each method for the encoding the C code used).
  */
-import {
-  KHDR_IDLE,
-  KHDR_KEY_DOWN,
-  KHDR_KEY_UP,
-  KHDR_POINTER_MOVE,
-  KHDR_TIMER,
-} from "../constants.ts";
-
 /** Local time as GetLocalTime gives it (KGetTime, SYS_TIMEREG, SYS_TIMERSTR). */
 export interface KTime {
   year: number;
@@ -22,14 +14,6 @@ export interface KTime {
   hour: number;
   minute: number;
   second: number;
-}
-
-/** A queued message (C: one KINTmsgs entry): a KHDR_* vector offset and its three arguments. */
-export interface KMessage {
-  cmd: number;
-  arg1: number;
-  arg2: number;
-  arg3: number;
 }
 
 /** KINT_GetWindowPos: the window's normal position and size and its show state (SW_*). */
@@ -103,13 +87,6 @@ export interface Host {
   /** StopTimer. */
   stopTimer(): void;
 
-  /**
-   * KeyMsg (SYS_GETSYSTEMDATA 90): drops every queued KHDR_POINTER_MOVE, KHDR_TIMER and
-   * KHDR_IDLE message, then removes and returns the first KHDR_KEY_DOWN / KHDR_KEY_UP message
-   * (null if there is none).
-   */
-  keyMsg(): KMessage | null;
-
   // ---- Sound --------------------------------------------------------------------------------
 
   /**
@@ -157,8 +134,6 @@ export class NullHost implements Host {
   captured = false;
   timer = 0;
   readonly messages: string[] = [];
-  /** The queued messages (any kind) `keyMsg` looks at, oldest first. */
-  readonly keyQueue: KMessage[] = [];
   music = false;
   screen = { w: 1024, h: 768 };
   window: WindowPos = { x: 0, y: 0, w: 800, h: 600, showCmd: SW_SHOWNORMAL };
@@ -211,16 +186,6 @@ export class NullHost implements Host {
 
   stopTimer(): void {
     this.timer = 0;
-  }
-
-  keyMsg(): KMessage | null {
-    const queue = this.keyQueue.filter(
-      (m) => m.cmd !== KHDR_POINTER_MOVE && m.cmd !== KHDR_TIMER && m.cmd !== KHDR_IDLE,
-    );
-    const i = queue.findIndex((m) => m.cmd === KHDR_KEY_DOWN || m.cmd === KHDR_KEY_UP);
-    const [found] = i < 0 ? [] : queue.splice(i, 1);
-    this.keyQueue.splice(0, this.keyQueue.length, ...queue);
-    return found ?? null;
   }
 
   playSound(): void {

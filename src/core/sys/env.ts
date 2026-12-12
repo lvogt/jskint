@@ -3,6 +3,7 @@ import type { Gfx } from "../gfx/gfx.ts";
 import type { JpegDecoder } from "../gfx/jpeg.ts";
 import type { SysFontRenderer } from "../gfx/sysfont.ts";
 import type { KE } from "../ke.ts";
+import type { MessageQueue } from "../msg-queue.ts";
 import type { KFiles } from "../vfs/kfiles.ts";
 import type { Host } from "./host.ts";
 
@@ -18,6 +19,8 @@ export interface SysEnv {
   /** Renders system font text (InitSysFonts ... DrawSysFontText, SYS_GETSYSTEMDATA 30-32). */
   readonly sysFontRenderer: SysFontRenderer;
   readonly host: Host;
+  /** KINT's message queue (KINTmsgs), which SYS_GETSYSTEMDATA 90 (KeyMsg) searches. */
+  readonly messages: MessageQueue;
   /** Diagnostics for the developer (unported SysFuncs ...), not shown to the player. */
   readonly warn: (message: string) => void;
 }

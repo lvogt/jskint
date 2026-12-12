@@ -15,8 +15,9 @@
  *   crosses as Latin-1 (CF_TEXT is ANSI text; characters above U+00FF become '?'). Without
  *   clipboard text (`readClipboard()` null) the buffer is left alone, as in C.
  * - Sub 10, 20-23: see `msvcrt.ts` (unverified).
- * - Sub 90: C stores the four DWORDs of whatever message KeyMsg looked at last, also when it
- *   returns FALSE (stale or uninitialized stack values); here they are 0 then.
+ * - Sub 90: when KeyMsg finds no key message, C still stores the four DWORDs of the last
+ *   message it looked at (see `MessageQueue.keyMsg`), or uninitialized stack values if the
+ *   queue was empty; here they are 0 then.
  * - SYS_PLAYSOUND from K memory: C passes only the pointer to sndPlaySound, which takes the
  *   WAV's size from its RIFF header (R14, "length" since KINT 4.8, is ignored); here the
  *   8 + chunk-size bytes are copied (MemoryFault if they leave the block), and memory that
@@ -209,8 +210,8 @@ export const systemSysFuncs: SysGroup = (env) => {
       case 90: {
         // get the first KEY message: R16, and four DWORDs at pMem
         space.at(pMem, 16);
-        const m = host.keyMsg();
-        setR16(m ? 1 : 0);
+        const { found, message: m } = env.messages.keyMsg();
+        setR16(found ? 1 : 0);
         space.setU32(pMem, m?.cmd ?? 0);
         space.setU32(pMem + 4, m?.arg1 ?? 0);
         space.setU32(pMem + 8, m?.arg2 ?? 0);
