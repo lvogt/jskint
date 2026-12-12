@@ -32,6 +32,16 @@ describe("Bitmap", () => {
     bm.setClip(-1, 0, 0, 0);
     expect([bm.clipX1, bm.clipY1, bm.clipX2, bm.clipY2]).toEqual([0, 0, 10, 10]);
   });
+
+  it("clamps the clip of a rotated bitmap to the physical size too, like the original", () => {
+    const bm = new Bitmap(8, 3);
+    bm.setOrient(BMO_90); // logical 3x8
+    bm.setClip(0, 0, 100, 100);
+    // C clamps x2/y2 to logW/logH and then to physW/physH: y2 = min(8, 3).
+    expect([bm.clipX1, bm.clipY1, bm.clipX2, bm.clipY2]).toEqual([0, 0, 3, 3]);
+    bm.setClip(-1, 0, 0, 0); // reset uses the logical size
+    expect([bm.clipX2, bm.clipY2]).toEqual([3, 8]);
+  });
 });
 
 describe("drawing", () => {
