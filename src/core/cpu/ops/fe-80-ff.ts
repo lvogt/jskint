@@ -1,4 +1,5 @@
 // 0xFE (misc) sub-opcodes 0x80-0xFF. Literal port of the corresponding ExecKE() cases (KINT 5.0).
+import { MemoryFault } from "../../address-space.ts";
 import { REG_14, REG_15, REG_16 } from "../../constants.ts";
 import {
   F_ADD,
@@ -75,13 +76,13 @@ const DS_LO = 128;
 const DS_TOP = 184;
 
 // Stack shifts: C copies slot by slot through pKode. The block is resolved once and the slots
-// copied in the same order through its DataView; if the stack area does not lie inside the
-// block (a tiny .KE), the checked accesses run instead and fault where C would.
+// copied in the same order through its DataView. A .KE block too small to hold the stack area
+// (KASM always reserves it; only hand-made files) faults before anything is moved.
 
-/** Moves `count` slots of `size` bytes by `delta` slots (C order: from the far end). */
-function shift(cpu: KCPU, lo: number, hi: number, size: 4 | 8, delta: number): boolean {
+/** Moves the slots of `size` bytes in lo..hi by `delta` slots (C order: from the far end). */
+function shift(cpu: KCPU, lo: number, hi: number, size: 4 | 8, delta: number): void {
   const o = cpu.space.locate(cpu.k(lo), hi + size - lo);
-  if (o < 0) return false;
+  if (o < 0) throw new MemoryFault(cpu.k(hi + size - 1));
   const v = cpu.space.view;
   const step = size === 8 ? 4 : size; // doubles are copied as two DWORDs
   if (delta > 0) {
@@ -96,45 +97,32 @@ function shift(cpu: KCPU, lo: number, hi: number, size: 4 | 8, delta: number): b
       v.setUint32(o + a - lo, v.getUint32(o + a - lo + size, true), true);
     }
   }
-  return true;
 }
 
 /** `*(DWORD *)(pKode+a) = *(DWORD *)(pKode+a-4)` chain: pops the float stack. */
 function fpop(cpu: KCPU): void {
-  if (shift(cpu, FS_LO, FS_TOP, 4, 1)) return;
-  const s = cpu.space;
-  for (let a = FS_TOP; a > FS_LO; a -= 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a - 4)));
+  shift(cpu, FS_LO, FS_TOP, 4, 1);
 }
 
 /** CMF: `*(pKode+48) = *(pKode+40)` ... : discards 2 values, leaving the lowest slots as is. */
 function fpop2(cpu: KCPU): void {
-  if (shift(cpu, FS_LO, FS_TOP, 4, 2)) return;
-  const s = cpu.space;
-  for (let a = FS_TOP; a > FS_LO + 4; a -= 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a - 8)));
+  shift(cpu, FS_LO, FS_TOP, 4, 2);
 }
 
 function fpush(cpu: KCPU): void {
-  if (shift(cpu, FS_LO, FS_TOP, 4, -1)) return;
-  const s = cpu.space;
-  for (let a = FS_LO; a < FS_TOP; a += 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a + 4)));
+  shift(cpu, FS_LO, FS_TOP, 4, -1);
 }
 
 function dpop(cpu: KCPU): void {
-  if (shift(cpu, DS_LO, DS_TOP, 8, 1)) return;
-  const s = cpu.space;
-  for (let a = DS_TOP; a > DS_LO; a -= 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a - 8)));
+  shift(cpu, DS_LO, DS_TOP, 8, 1);
 }
 
 function dpop2(cpu: KCPU): void {
-  if (shift(cpu, DS_LO, DS_TOP, 8, 2)) return;
-  const s = cpu.space;
-  for (let a = DS_TOP; a > DS_LO + 8; a -= 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a - 16)));
+  shift(cpu, DS_LO, DS_TOP, 8, 2);
 }
 
 function dpush(cpu: KCPU): void {
-  if (shift(cpu, DS_LO, DS_TOP, 8, -1)) return;
-  const s = cpu.space;
-  for (let a = DS_LO; a < DS_TOP; a += 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a + 8)));
+  shift(cpu, DS_LO, DS_TOP, 8, -1);
 }
 
 function ftop(cpu: KCPU): number {

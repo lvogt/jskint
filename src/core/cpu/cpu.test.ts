@@ -2,7 +2,7 @@
 // tests cannot reach: the reference harness has a single .KE.
 import { describe, expect, it } from "vitest";
 
-import { AddressSpace } from "../address-space.ts";
+import { AddressSpace, MemoryFault } from "../address-space.ts";
 import { REG_3, REG_39 } from "../constants.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
@@ -103,5 +103,28 @@ describe("integer divide errors (C: x86 #DE, the original crashes)", () => {
   it("divides INT_MIN by -1 as unsigned numbers without a fault", () => {
     expect(run(DIV_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0);
     expect(run(MOD_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0x80000000);
+  });
+});
+
+describe("float stack of a .KE too small to hold it", () => {
+  it("faults before moving any slot", () => {
+    const space = new AddressSpace();
+    const cpu = new KCPU(space);
+    const mem = new KMemory(48); // float stack slots are at 20..51
+    mem.bytes.fill(0x11, 20, 32);
+    mem.view.setUint16(0x20, 0xfe8e, true); // I2F R0: pushes the float stack
+    mem.view.setUint16(0x22, 0, true);
+    const ke = new KE({
+      name: "tiny.ke",
+      mem,
+      reqMajor: 5,
+      reqMinor: 0,
+      codeSize: 48,
+      stackBase: 0,
+    });
+    ke.base = space.map(mem);
+    cpu.setRegU32(REG_3, 0x20);
+    expect(() => cpu.exec(ke)).toThrow(MemoryFault);
+    expect([...mem.bytes.subarray(20, 32)]).toEqual(new Array<number>(12).fill(0x11));
   });
 });
