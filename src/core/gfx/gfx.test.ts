@@ -67,6 +67,15 @@ describe("drawing", () => {
     }).toThrow(GfxError);
   });
 
+  it("keeps AlphaBlendS at 255 - AlphaBlendD (SYS_ALPHABLEND)", () => {
+    const g = new Gfx();
+    expect([g.alphaBlendD, g.alphaBlendS]).toEqual([0, 255]);
+    expect(g.setAlphaBlend(100)).toBe(0);
+    expect([g.alphaBlendD, g.alphaBlendS]).toEqual([100, 155]);
+    expect(g.setAlphaBlend(0x1ff)).toBe(100); // R95 is a BYTE
+    expect([g.alphaBlendD, g.alphaBlendS]).toEqual([255, 0]);
+  });
+
   it("rejects invalid orientations", () => {
     const g = new Gfx();
     const bm = new Bitmap(2, 2);

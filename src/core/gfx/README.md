@@ -26,7 +26,8 @@ Colours passed to the drawing functions are `0x00BBGGRR` DWORDs (as in the K cod
 means "none" for fill/edge. A `Gfx` object carries the C globals (one per running game); every
 function takes it as the first argument and a `Bitmap | null` where null is the screen
 (`gfx.kBuf`). Where C calls `InvalidateScreen(x1, y1, x2, y2)` for the screen bitmap,
-`gfx.onInvalidate` is called with the same arguments.
+`gfx.onInvalidate` is called with the same arguments. SYS_ALPHABLEND is
+`gfx.setAlphaBlend(d)`, which keeps `alphaBlendS = 255 - alphaBlendD`.
 
 C pointers into pixel memory (`Tdpbits`, `pD`, ...) are byte offsets into `Bitmap.bits` /
 `.and`. They may leave the array while stepping; only dereferences matter, and out-of-range

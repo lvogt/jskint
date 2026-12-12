@@ -24,9 +24,8 @@ export class Gfx {
   readonly bitmaps = new BitmapRegistry();
   /** The system font state (InitSysFonts ... FreeSysFonts), see sysfont.ts. */
   sysFonts: SysFonts | null = null;
-  /** SYS_ALPHABLEND: AlphaBlendD (WORD); 0 disables blending. AlphaBlendS = 255 - D. */
-  alphaBlendD = 0;
-  alphaBlendS = 255;
+  private blendD = 0;
+  private blendS = 255;
   /** SYS_LINESTYLE: DWORD pattern, bit 31 is the next dot. */
   lineStyle = 0xffffffff;
   curTextColor = 0;
@@ -123,6 +122,24 @@ export class Gfx {
   deleteAllBitmaps(): void {
     this.bitmaps.deleteAll();
     this.kBuf = null;
+  }
+
+  /** SYS_ALPHABLEND's AlphaBlendD: the destination share 0-255, 0 disables blending. */
+  get alphaBlendD(): number {
+    return this.blendD;
+  }
+
+  /** AlphaBlendS, always 255 - AlphaBlendD. */
+  get alphaBlendS(): number {
+    return this.blendS;
+  }
+
+  /** The SYS_ALPHABLEND handler: sets AlphaBlendD (a BYTE) and AlphaBlendS, returns the old D. */
+  setAlphaBlend(d: number): number {
+    const old = this.blendD;
+    this.blendD = d & 0xff;
+    this.blendS = 255 - this.blendD;
+    return old;
   }
 
   /** `bmD == kBuf` followed by InvalidateScreen(). */

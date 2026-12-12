@@ -113,8 +113,9 @@ export const worldArb = (
           ? fc.constant(0)
           : fc.oneof(
               { arbitrary: fc.constant(0), weight: 2 },
+              // SYS_ALPHABLEND, the only setter, takes a BYTE: 255 keeps the destination only.
               { arbitrary: fc.integer({ min: 1, max: 255 }), weight: 2 },
-              { arbitrary: fc.integer({ min: 1, max: 0xffff }), weight: 1 },
+              { arbitrary: fc.constantFrom(1, 254, 255), weight: 1 },
             ),
       lineStyle: fc.oneof(
         fc.constant(0xffffffff),
@@ -214,8 +215,7 @@ export function runDifferential(
   );
   const g = new Gfx();
   g.kBuf = bms[world.screen] ?? null;
-  g.alphaBlendD = world.alphaD;
-  g.alphaBlendS = (255 - world.alphaD) & 0xffff;
+  g.setAlphaBlend(world.alphaD);
   g.lineStyle = world.lineStyle >>> 0;
   g.curTextColor = world.textColor >>> 0;
   g.curBackColor = world.backColor >>> 0;
