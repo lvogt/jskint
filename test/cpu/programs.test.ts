@@ -26,7 +26,11 @@ const ref = createRefCpu();
 const STEPS = 6;
 const OPERAND_WORDS = 6;
 
-/** Instruction words of every ported opcode (main ops with a random dr, 0xFE/0xFF sub-ops). */
+/**
+ * Instruction words of every ported opcode (main ops with a random dr, 0xFE/0xFF sub-ops).
+ * Operand words may still be executed as other instructions, including 0xFE/0xFF sub-opcodes
+ * without a C case: those are no-ops on both sides.
+ */
 function portedOpcodeArb(): fc.Arbitrary<number> | undefined {
   const main = [...mainOps.keys()].filter((op) => op < 0xfe && mainOps[op]);
   const fe = [...feOps.keys()].filter((code) => feOps[code]).map((c) => 0xfe00 | c);
@@ -40,35 +44,6 @@ function portedOpcodeArb(): fc.Arbitrary<number> | undefined {
   return arbs.length ? fc.oneof(...arbs) : undefined;
 }
 
-/** Handler for an instruction word, or undefined if that (sub-)opcode is not ported yet. */
-function handlerFor(word: number): unknown {
-  const op = word >>> 8;
-  if (op === 0xfe) return feOps[word & 0xff];
-  if (op === 0xff) return ffOps[word & 0xff];
-  return mainOps[op];
-}
-
-/**
- * Steps a scratch machine through the program and reports whether it reaches an instruction that
- * is not ported yet (operand words may be executed as instructions). Such cases are discarded.
- */
-function reachesUnportedOp(scratch: JsMachine, state: CpuState): boolean {
-  const { cpu, ke } = scratch;
-  cpu.regBytes.set(state.regs);
-  ke.mem.bytes.set(state.kode);
-  cpu.result = state.result;
-  cpu.signedMath = state.signedMath;
-  try {
-    for (let i = 0; i < STEPS && !cpu.halted; i++) {
-      if (!handlerFor(scratch.space.getU16(ke.base + cpu.getRegU32(REG_3)))) return true;
-      cpu.exec(ke, 1);
-    }
-  } catch {
-    // faults are discarded by the real run as well
-  }
-  return false;
-}
-
 describe.skipIf(!ref)("KCPU vs. reference ExecKE: random programs", () => {
   if (!ref) return;
   const layout: Layout = { kodeBase: ref.kodeBase, kodeSize: ref.kode.length };
@@ -77,7 +52,6 @@ describe.skipIf(!ref)("KCPU vs. reference ExecKE: random programs", () => {
     const opcodeArb = portedOpcodeArb();
     if (!opcodeArb) return;
     const machine = new JsMachine(layout);
-    const scratch = new JsMachine(layout);
     let valid = 0;
     const program = fc.array(
       fc.record({
@@ -110,7 +84,6 @@ describe.skipIf(!ref)("KCPU vs. reference ExecKE: random programs", () => {
             }
           }
           const state: CpuState = { regs, kode, result, signedMath };
-          if (reachesUnportedOp(scratch, state)) return;
           const js = machine.run(state, STEPS);
           // see fuzzInstructions: never run the reference on a case where JS faulted
           const cc = js.kind === "fault" ? js : runReference(ref, state, STEPS);

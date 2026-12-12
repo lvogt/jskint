@@ -31,6 +31,7 @@ export interface CpuOutcome {
   kode: Uint8Array;
   result: number;
   killPgm: number;
+  signedMath: number;
   steps: number;
   stepLimitHit: boolean;
   sysCalls: number[];
@@ -203,6 +204,7 @@ export class JsMachine {
           kode: ke.mem.bytes.slice(),
           result: cpu.result >>> 0,
           killPgm: cpu.killPgm,
+          signedMath: cpu.signedMath,
           steps: cpu.steps,
           stepLimitHit: cpu.stepLimitHit,
           sysCalls,
@@ -231,6 +233,7 @@ export function runReference(ref: RefCpu, state: CpuState, maxSteps: number): Ru
         kode: ref.kode.slice(),
         result: ref.exports.getResult() >>> 0,
         killPgm: ref.exports.getKillPgm(),
+        signedMath: ref.exports.getSignedMath(),
         steps: ref.exports.steps(),
         stepLimitHit: ref.exports.stepLimitHit() !== 0,
         sysCalls: ref.sysCalls,
@@ -248,31 +251,37 @@ const hex = (v: number, digits = 8): string => "0x" + (v >>> 0).toString(16).pad
 /** Options for comparing outcomes. */
 export interface DiffOptions {
   /**
-   * Treat differing NaN bit patterns as equal in aligned float/double slots. Which NaN an
-   * operation on two NaNs returns depends on code generation (x87 vs. SSE, operand order; the
-   * wasm reference swaps commutative operands), so it can't be compared. Only for float ops.
+   * Treat differing quiet NaN bit patterns as equal in aligned float/double slots. Which NaN
+   * an operation on two NaNs returns depends on code generation (x87 vs. SSE, operand order;
+   * the wasm reference swaps commutative operands), so its sign and payload can't be
+   * compared. A signalling NaN on either side is still a difference (a result must be
+   * quieted). Only for code that may run float ops.
    */
   nanEquivalent?: boolean;
 }
 
-function isNaN32(bytes: Uint8Array, off: number): boolean {
+function isQuietNaN32(bytes: Uint8Array, off: number): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset);
-  return (view.getUint32(off, true) & 0x7fffffff) > 0x7f800000;
+  return (view.getUint32(off, true) & 0x7fc00000) === 0x7fc00000;
 }
 
-function isNaN64(bytes: Uint8Array, off: number): boolean {
+function isQuietNaN64(bytes: Uint8Array, off: number): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset);
-  return (view.getBigUint64(off, true) & 0x7fffffffffffffffn) > 0x7ff0000000000000n;
+  return (view.getBigUint64(off, true) & 0x7ff8000000000000n) === 0x7ff8000000000000n;
 }
 
-/** Copy of `js` with aligned slots that hold a NaN on both sides replaced by `ref`'s bytes. */
+/** Copy of `js` with aligned slots that hold a quiet NaN on both sides replaced by `ref`'s. */
 function equalizeNaNs(js: Uint8Array, ref: Uint8Array): Uint8Array {
   const out = js.slice();
   for (let off = 0; off + 8 <= js.length; off += 8) {
-    if (isNaN64(js, off) && isNaN64(ref, off)) out.set(ref.subarray(off, off + 8), off);
+    if (isQuietNaN64(js, off) && isQuietNaN64(ref, off)) {
+      out.set(ref.subarray(off, off + 8), off);
+    }
   }
   for (let off = 0; off + 4 <= js.length; off += 4) {
-    if (isNaN32(js, off) && isNaN32(ref, off)) out.set(ref.subarray(off, off + 4), off);
+    if (isQuietNaN32(js, off) && isQuietNaN32(ref, off)) {
+      out.set(ref.subarray(off, off + 4), off);
+    }
   }
   return out;
 }
@@ -296,6 +305,7 @@ export function diffOutcomes(
   scalar("ret", js.ret, ref.ret);
   if (js.result !== ref.result) diffs.push(`result: js=${hex(js.result)} ref=${hex(ref.result)}`);
   scalar("killPgm", js.killPgm, ref.killPgm);
+  scalar("signedMath", js.signedMath, ref.signedMath);
   scalar("steps", js.steps, ref.steps);
   scalar("stepLimitHit", js.stepLimitHit, ref.stepLimitHit);
   if (js.sysCalls.join() !== ref.sysCalls.join()) {
