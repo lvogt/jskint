@@ -176,4 +176,21 @@ describe("JpegCache", () => {
     cache.clear();
     expect(cache.has(a)).toBe(false);
   });
+
+  it("keeps files with the same hash apart and lets a later put replace an entry", () => {
+    const cache = new JpegCache();
+    // two different files with the same FNV-1a hash (0xb8fa7789)
+    const a = Uint8Array.from([114, 197, 254, 121]);
+    const b = Uint8Array.from([94, 108, 198, 112]);
+    const other: DecodedImage = { ...image, data: Uint8Array.from([4, 5, 6]) };
+    cache.put(a, image);
+    expect(cache.has(b)).toBe(false);
+    cache.put(b, other);
+    expect(cache.decode(a)).toBe(image);
+    expect(cache.decode(b)).toBe(other);
+    cache.put(Uint8Array.from(a), null);
+    expect(cache.has(a)).toBe(true);
+    expect(cache.decode(a)).toBeNull();
+    expect(cache.decode(b)).toBe(other);
+  });
 });

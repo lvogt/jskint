@@ -54,15 +54,21 @@ const FG = [0, 0, 255];
 describe("fitSysFont", () => {
   it("picks the largest size that still fits", () => {
     const r = new BoxSysFontRenderer();
-    for (const h of [10, 16, 20, 33, 60]) {
-      const { font, size } = fitSysFont(r, "Ѝy", 2048, h, 0);
+    // box cell = ceil(1.2 * em), em = trunc(pt * 96 / 72): the largest pt with cell < h
+    for (const [h, em] of [
+      [10, 6], // 5 pt
+      [16, 12], // 9 pt
+      [20, 14], // 11 pt
+      [33, 26], // 20 pt
+      [60, 49], // 37 pt
+    ] as const) {
+      const { font, size } = fitSysFont(r, "\u040dy", 2048, h, 0);
+      expect((font as SysFontStyle).height).toBe(em);
       expect(size.cy).toBeLessThan(h);
-      const f = font as SysFontStyle;
-      // the largest point size whose "\u040dy" is smaller than 2048 x h
-      let pt = 5;
-      while (r.measure({ ...f, height: Math.trunc(((pt + 1) * 96) / 72) }, "\u040dy").cy < h) pt++;
-      expect(f.height).toBe(Math.trunc((pt * 96) / 72));
     }
+    // the width limits too: 10 'x' of ceil(0.6 em) each must stay below w = 100
+    const narrow = fitSysFont(r, "xxxxxxxxxx", 100, 1000, 0).font as SysFontStyle;
+    expect(narrow.height).toBe(14); // 11 pt; at 12 pt (16 px) 10 * ceil(9.6) = 100 is not < 100
   });
 
   it("selects family and style from the flags", () => {
@@ -264,6 +270,87 @@ describe("drawSysFontText", () => {
     expect(sf?.slots.some((s) => s.h === 200)).toBe(true);
   });
 
+  it("redraws centered and right-justified text over the background it lands on (CLR_NONE)", () => {
+    const { g, r, screen } = setup();
+    // a background that differs in every column
+    for (let y = 0; y < screen.physH; y++) {
+      for (let x = 0; x < screen.physW; x++)
+        screen.bits.fill(x & 0xff, y * screen.linelen + 3 * x, y * screen.linelen + 3 * x + 3);
+    }
+    const before = Uint8Array.from(screen.bits);
+    const font = fitSysFont(r, "\u040dy", 2048, 24, 0).font;
+    const ww = r.measure(font, "ab").cx;
+    const left = Math.trunc((200 - ww) / 2);
+    drawSysFontText(g, null, str("ab"), 0, 0, 200, 24, ST_CENTER, CLR_NONE, RED_FG);
+    expect(px(screen, left, 6)).toEqual(FG);
+    // row 0 of the cell has no glyph pixels: it must still show the screen's own columns
+    for (let x = left; x < left + ww; x++) expect(px(screen, x, 0)).toEqual([x, x, x]);
+    drawSysFontText(g, null, str("ab"), 0, 30, 200, 24, ST_RIGHT, CLR_NONE, RED_FG);
+    expect(px(screen, 200 - ww, 36)).toEqual(FG);
+    for (let x = 200 - ww; x < 200; x++) expect(px(screen, x, 30)).toEqual([x, x, x]);
+    // nothing outside the text was touched
+    expect(px(screen, left - 1, 6)).toEqual(
+      Array.from(
+        before.subarray(6 * screen.linelen + 3 * (left - 1), 6 * screen.linelen + 3 * left),
+      ),
+    );
+  });
+
+  it("rotates centered and right-justified text", () => {
+    const { g, r, screen } = setup(100, 100);
+    const font = fitSysFont(r, "\u040dy", 2048, 12, 0).font;
+    const ww = r.measure(font, "ab").cx;
+    // w = 60 runs upward from y + 59; the text's first column is its lowest row
+    drawSysFontText(g, null, str("ab"), 10, 5, 60, 12, ST_ROTATE | ST_CENTER, BLUE_BG, RED_FG);
+    const lowest = 5 + Math.trunc((60 - ww) / 2) + ww - 1;
+    expect(px(screen, 11, lowest)).toEqual(FG);
+    expect(px(screen, 11, lowest + 1)).toEqual([0, 0, 0]);
+    expect(px(screen, 11, lowest - ww)).toEqual([0, 0, 0]);
+    screen.bits.fill(0);
+    drawSysFontText(g, null, str("ab"), 10, 5, 60, 12, ST_ROTATE | ST_RIGHT, BLUE_BG, RED_FG);
+    expect(px(screen, 11, 5 + ww - 1)).toEqual(FG); // right-justified = at the top
+    expect(px(screen, 11, 5 + ww)).toEqual([0, 0, 0]);
+    expect(px(screen, 11, 4)).toEqual([0, 0, 0]);
+  });
+
+  it("moves a font from the middle of the cache list to the front", () => {
+    const { g, r } = setup();
+    const heights = (): number[] => {
+      const sf = must(g.sysFonts);
+      const out: number[] = [];
+      for (let i = sf.first; i >= 0; i = sf.slots[i]?.next ?? -1) {
+        out.push(sf.slots[i]?.h ?? 0);
+        const next = sf.slots[i]?.next ?? -1;
+        if (next >= 0) expect(sf.slots[next]?.prev).toBe(i);
+      }
+      return out;
+    };
+    for (const h of [20, 22, 24]) drawSysFontText(g, null, str("a"), 0, 0, 50, h, 0, 0, 0);
+    expect(heights()).toEqual([24, 22, 20]);
+    drawSysFontText(g, null, str("a"), 0, 0, 50, 22, 0, 0, 0);
+    expect(heights()).toEqual([22, 24, 20]);
+    expect(r.live.size).toBe(3);
+  });
+
+  it("draws nothing when breaking on spaces and not even one character fits", () => {
+    const { g, r } = setup();
+    const adv = r.measure(fitSysFont(r, "\u040dy", 2048, 24, 0).font, "x").cx;
+    expect(drawSysFontText(g, null, str("x x"), 0, 0, adv - 1, 24, ST_BRK_SPACE, 0, 0)).toBe(0);
+  });
+
+  it("counts UTF-8 bytes like the original for broken input and partial lines", () => {
+    const { g, r } = setup();
+    const raw = (...b: number[]): Uint8Array => Uint8Array.from([...b, 0]);
+    const draw = (t: Uint8Array, w = 280, flags = 0): number =>
+      drawSysFontText(g, null, t, 0, 0, w, 24, flags, 0, 0) & 0xffff;
+    expect(draw(raw(0xc3, 0x41))).toBe(2); // lead byte without continuation: one byte each
+    expect(draw(raw(0x80, 0x41))).toBe(0); // a stray continuation byte stops the count (C)
+    const adv = r.measure(fitSysFont(r, "\u040dy", 2048, 24, 0).font, "x").cx;
+    // ST_BRK_CHAR keeps one character fewer than fits: 3 fit -> "ab", 4 fit -> "ab€"
+    expect(draw(str("ab\u20accd"), 3 * adv, ST_BRK_CHAR)).toBe(2);
+    expect(draw(str("ab\u20accd"), 4 * adv, ST_BRK_CHAR)).toBe(5);
+  });
+
   it("InitSysFonts creates a registered system bitmap of at least 2048 pixels width", () => {
     const g = new Gfx();
     g.createScreen(10, 10);
@@ -283,5 +370,15 @@ describe("drawSysFontText", () => {
     expect(g.bitmaps.size).toBe(1);
     expect(drawSysFontText(g, null, str("a"), 0, 0, 50, 20, 0, 0, 0)).toBe(0);
     freeSysFonts(g); // harmless twice
+  });
+
+  it("InitSysFonts a second time frees the previous state", () => {
+    const { g, r } = setup();
+    drawSysFontText(g, null, str("a"), 0, 0, 50, 20, 0, 0, 0);
+    const oldWork = g.sysFonts?.work;
+    initSysFonts(g, r, 100, 30);
+    expect(r.live.size).toBe(0);
+    expect(g.bitmaps.list()).not.toContain(oldWork);
+    expect(g.bitmaps.size).toBe(2); // screen + new work bitmap
   });
 });
