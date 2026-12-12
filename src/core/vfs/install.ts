@@ -20,7 +20,7 @@ export interface ImportEntry {
 }
 
 export interface ImportReport {
-  /** Game folders (containing MAIN.KE) found in the source, as stored. */
+  /** Game folders (containing a MAIN.KE file) found in the source, as stored; each once. */
   readonly games: string[];
   /** Files written (new, or newer than the existing copy). */
   readonly written: string[];
@@ -28,6 +28,11 @@ export interface ImportReport {
   readonly keptExisting: string[];
   /** Source paths outside the detected EKS folder or with unusable names. */
   readonly ignored: string[];
+  /**
+   * Entries that could not be imported (unreadable: encrypted, unsupported compression,
+   * corrupt; or blocked by a file where a folder is needed). The rest is still imported.
+   */
+  readonly failed: { path: string; error: string }[];
 }
 
 export class ImportError extends Error {
@@ -113,7 +118,14 @@ export async function importInstall(
   }
   const rootKey = root === "game" ? [] : root.map(nameKey);
 
-  const report: ImportReport = { games: [], written: [], keptExisting: [], ignored: [] };
+  const report: ImportReport = {
+    games: [],
+    written: [],
+    keptExisting: [],
+    ignored: [],
+    failed: [],
+  };
+  const gameKeys = new Set<string>();
   for (const entry of usable) {
     const segments = split(entry.path);
     const inside = rootKey.every(
@@ -125,7 +137,15 @@ export async function importInstall(
       continue;
     }
     const [gameFolder, fileName] = target;
-    if (target.length === 2 && gameFolder && fileName && nameKey(fileName) === MAIN_KE) {
+    if (
+      entry.kind === "file" &&
+      target.length === 2 &&
+      gameFolder &&
+      fileName &&
+      nameKey(fileName) === MAIN_KE &&
+      !gameKeys.has(nameKey(gameFolder))
+    ) {
+      gameKeys.add(nameKey(gameFolder));
       report.games.push(gameFolder);
     }
     if (entry.kind === "dir") {
@@ -141,7 +161,12 @@ export async function importInstall(
       report.keptExisting.push(existing.path);
       continue;
     }
-    install.writeFile(target, await entry.read(), { mtime: entry.mtime });
+    try {
+      install.writeFile(target, await entry.read(), { mtime: entry.mtime });
+    } catch (e) {
+      report.failed.push({ path: entry.path, error: e instanceof Error ? e.message : String(e) });
+      continue;
+    }
     report.written.push(install.stat(target)?.path ?? joinPath(target));
   }
   // Report game folders by their stored names.

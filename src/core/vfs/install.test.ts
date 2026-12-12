@@ -104,6 +104,30 @@ describe("importInstall", () => {
   });
 });
 
+describe("importInstall with failing entries", () => {
+  it("imports the rest and reports what failed", async () => {
+    const install = new MemFS();
+    install.writeFile("G/DATA", enc("a file"));
+    const source: ImportEntry[] = [
+      ...entries({ "G/MAIN.KE": ["ke", 1], "g/main.ke": ["ke", 1], "G/A.BMP": ["a", 1] }),
+      { path: "G/MAIN.KE/", kind: "dir", mtime: 1, read: () => Promise.resolve(enc("")) },
+      {
+        path: "G/LOCKED.BMP",
+        kind: "file",
+        mtime: 1,
+        read: () => Promise.reject(new Error("Encrypted entry: G/LOCKED.BMP")),
+      },
+      ...entries({ "G/DATA/SUB/X.BMP": ["x", 1], "G/Z.BMP": ["z", 1] }),
+    ];
+    const report = await importInstall(install, source);
+    expect(report.games).toEqual(["G"]); // once, and only for MAIN.KE files
+    expect(report.failed.map((f) => f.path)).toEqual(["G/LOCKED.BMP", "G/DATA/SUB/X.BMP"]);
+    expect(report.failed[0]?.error).toMatch(/Encrypted/);
+    expect(report.written).toEqual(["G/MAIN.KE", "G/A.BMP", "G/Z.BMP"]);
+    expect(install.stat("G/Z.BMP")).not.toBeNull();
+  });
+});
+
 describe("listOverlay", () => {
   it("merges program and AppData entries, AppData winning", () => {
     const install = new MemFS();

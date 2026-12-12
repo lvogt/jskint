@@ -23,7 +23,10 @@ are listed on the `KFiles` class.
 - **Import**: `importInstall(install, entries)` takes `ImportEntry`s from a zip
   (`zipImportEntries(ZipArchive.open(bytes))`) or from a dropped/picked folder (build the
   entries in platform code). It finds the EKS folder via MAIN.KE / MUSIC / COMMONUI and
-  merges newer-wins. `listGames(install)` feeds a game library.
+  merges newer-wins. Entries that cannot be read (encrypted, unsupported method, corrupt)
+  or written are listed in `report.failed`; the rest is imported. Zip entries inflate only
+  up to their declared size (`entries[].size`, for an overall budget before importing).
+  `listGames(install)` feeds a game library.
 - **Persistence**: load stored files with `writeFile(path, data, { mtime })`, then
   `subscribe()` to each volume and write changes back (debounced: game writes report
   every `Kwrite`).
@@ -31,4 +34,5 @@ are listed on the `KFiles` class.
   it, with the program and AppData copies of each entry; `stat`, `list`, `walk`,
   `readFile`, `writeFile`, `mkdir`, `remove`, `rename` work on either volume. Reverting a
   file to its installed version is removing the AppData copy.
-- **Export**: `writeZip(...)` over `userData.walk(game)` for save export/download.
+- **Export**: `writeZip(...)` over `userData.walk(game)` (it yields stats: read each file
+  with `readFile`) for save export/download.
