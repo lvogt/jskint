@@ -24,7 +24,11 @@ export class KCPU {
   /** CPU flags: MSbit, EQ (zero), LSbit. See the note above ExecKE() in pmach.c. */
   result = 0;
   signedMath = 0;
-  /** Bit 0: TERM executed by the main .KE. */
+  /**
+   * C's `killpgm`. Bit 0: the main .KE executed TERM (set by the TERM opcode). Bit 1: the
+   * program is being killed (set by keMsg, which then throws ProgramExit); from then on keMsg
+   * drops every message but KHDR_SHUT_DOWN. See ke-msg.ts.
+   */
   killPgm = 0;
 
   pc = 0;
