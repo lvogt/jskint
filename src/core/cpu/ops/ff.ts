@@ -2,6 +2,7 @@
 import { REG_1, REG_2, REG_4, REG_5, REG_7 } from "../../constants.ts";
 import { sx8, sx16 } from "../bits.ts";
 import type { KCPU } from "../cpu.ts";
+import { DivideFault } from "../fault.ts";
 import { ijmp, kjmp } from "./shared.ts";
 import type { OpHandler, OpMap } from "./table.ts";
 
@@ -59,8 +60,18 @@ const riOp =
 const fAdd = (a: bigint, b: bigint): bigint => a + b;
 const fSub = (a: bigint, b: bigint, s: boolean): bigint => (s ? i64(a) - i64(b) : a - b);
 const fMul = (a: bigint, b: bigint): bigint => a * b;
-const fDiv = (a: bigint, b: bigint, s: boolean): bigint => (s ? i64(a) / i64(b) : a / b);
-const fMod = (a: bigint, b: bigint, s: boolean): bigint => (s ? i64(a) % i64(b) : a % b);
+/**
+ * QWORD division: by zero a DivideFault (#DE in the runtime's DIV). INT64_MIN / -1 does not
+ * fault in the 32-bit original (its 64-bit division routine wraps to INT64_MIN), nor here.
+ */
+function qdivisor(b: bigint): bigint {
+  if (b === 0n) throw new DivideFault("Integer divide error");
+  return b;
+}
+const fDiv = (a: bigint, b: bigint, s: boolean): bigint =>
+  s ? i64(a) / i64(qdivisor(b)) : a / qdivisor(b);
+const fMod = (a: bigint, b: bigint, s: boolean): bigint =>
+  s ? i64(a) % i64(qdivisor(b)) : a % qdivisor(b);
 const fOr = (a: bigint, b: bigint): bigint => a | b;
 const fAnd = (a: bigint, b: bigint): bigint => a & b;
 const fXor = (a: bigint, b: bigint): bigint => a ^ b;

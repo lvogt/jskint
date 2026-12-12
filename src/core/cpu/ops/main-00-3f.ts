@@ -2,6 +2,7 @@
 // ABIT, LD0/LD1/LD2. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_1, REG_2, REG_96 } from "../../constants.ts";
 import { sx8, sx16 } from "../bits.ts";
+import { idiv, imod } from "../fault.ts";
 import type { OpHandler, OpMap } from "./table.ts";
 
 const nop: OpHandler = () => undefined;
@@ -213,8 +214,8 @@ export const main00to3f: OpMap = {
     cpu.setRegU8(
       dr,
       cpu.signedMath
-        ? Math.trunc(cpu.getReg8(dr) / cpu.getReg8(src))
-        : Math.trunc(cpu.getRegU8(dr) / cpu.getRegU8(src)),
+        ? idiv(cpu.getReg8(dr), cpu.getReg8(src))
+        : idiv(cpu.getRegU8(dr), cpu.getRegU8(src)),
     );
     cpu.pc += 2;
   },
@@ -225,8 +226,8 @@ export const main00to3f: OpMap = {
     cpu.setRegU16(
       dr,
       cpu.signedMath
-        ? Math.trunc(cpu.getReg16(dr) / cpu.getReg16(src))
-        : Math.trunc(cpu.getRegU16(dr) / cpu.getRegU16(src)),
+        ? idiv(cpu.getReg16(dr), cpu.getReg16(src))
+        : idiv(cpu.getRegU16(dr), cpu.getRegU16(src)),
     );
     cpu.pc += 2;
   },
@@ -237,8 +238,8 @@ export const main00to3f: OpMap = {
     cpu.setRegU32(
       dr,
       cpu.signedMath
-        ? Math.trunc(cpu.getReg32(dr) / cpu.getReg32(src))
-        : Math.trunc(cpu.getRegU32(dr) / cpu.getRegU32(src)),
+        ? idiv(cpu.getReg32(dr), cpu.getReg32(src))
+        : idiv(cpu.getRegU32(dr), cpu.getRegU32(src)),
     );
     cpu.pc += 2;
   },
@@ -248,7 +249,9 @@ export const main00to3f: OpMap = {
     const src = cpu.space.getU16(cpu.pc);
     cpu.setRegU8(
       dr,
-      cpu.signedMath ? cpu.getReg8(dr) % cpu.getReg8(src) : cpu.getRegU8(dr) % cpu.getRegU8(src),
+      cpu.signedMath
+        ? imod(cpu.getReg8(dr), cpu.getReg8(src))
+        : imod(cpu.getRegU8(dr), cpu.getRegU8(src)),
     );
     cpu.pc += 2;
   },
@@ -259,8 +262,8 @@ export const main00to3f: OpMap = {
     cpu.setRegU16(
       dr,
       cpu.signedMath
-        ? cpu.getReg16(dr) % cpu.getReg16(src)
-        : cpu.getRegU16(dr) % cpu.getRegU16(src),
+        ? imod(cpu.getReg16(dr), cpu.getReg16(src))
+        : imod(cpu.getRegU16(dr), cpu.getRegU16(src)),
     );
     cpu.pc += 2;
   },
@@ -271,8 +274,8 @@ export const main00to3f: OpMap = {
     cpu.setRegU32(
       dr,
       cpu.signedMath
-        ? cpu.getReg32(dr) % cpu.getReg32(src)
-        : cpu.getRegU32(dr) % cpu.getRegU32(src),
+        ? imod(cpu.getReg32(dr), cpu.getReg32(src))
+        : imod(cpu.getRegU32(dr), cpu.getRegU32(src)),
     );
     cpu.pc += 2;
   },

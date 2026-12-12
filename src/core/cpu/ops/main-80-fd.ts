@@ -4,6 +4,7 @@
 import { KHDR_MAJOR_INTERP_REV, REG_1, REG_2, REG_4, REG_5 } from "../../constants.ts";
 import { sx8, sx16 } from "../bits.ts";
 import type { KCPU } from "../cpu.ts";
+import { idiv, imod } from "../fault.ts";
 import { ijmp, kjmp } from "./shared.ts";
 import type { OpHandler, OpMap } from "./table.ts";
 
@@ -527,10 +528,7 @@ const ops: Record<number, OpHandler> = {
     const dr = opcode & 0xff;
     const b = wordImm(cpu) & 0xff;
     cpu.pc += 2;
-    cpu.setRegU8(
-      dr,
-      cpu.signedMath ? Math.trunc(cpu.getReg8(dr) / sx8(b)) : Math.trunc(cpu.getRegU8(dr) / b),
-    );
+    cpu.setRegU8(dr, cpu.signedMath ? idiv(cpu.getReg8(dr), sx8(b)) : idiv(cpu.getRegU8(dr), b));
   },
   0xd3: (cpu, opcode) => {
     // DIV w,=val
@@ -539,7 +537,7 @@ const ops: Record<number, OpHandler> = {
     cpu.pc += 2;
     cpu.setRegU16(
       dr,
-      cpu.signedMath ? Math.trunc(cpu.getReg16(dr) / sx16(w2)) : Math.trunc(cpu.getRegU16(dr) / w2),
+      cpu.signedMath ? idiv(cpu.getReg16(dr), sx16(w2)) : idiv(cpu.getRegU16(dr), w2),
     );
   },
   0xd4: (cpu, opcode) => {
@@ -548,8 +546,8 @@ const ops: Record<number, OpHandler> = {
     cpu.setRegU32(
       dr,
       cpu.signedMath
-        ? Math.trunc(cpu.getReg32(dr) / (dwordImm(cpu) | 0))
-        : Math.trunc(cpu.getRegU32(dr) / dwordImm(cpu)),
+        ? idiv(cpu.getReg32(dr), dwordImm(cpu) | 0)
+        : idiv(cpu.getRegU32(dr), dwordImm(cpu)),
     );
     cpu.pc += 4;
   },
@@ -557,14 +555,17 @@ const ops: Record<number, OpHandler> = {
     // MOD b,=val
     const dr = opcode & 0xff;
     const b = wordImm(cpu) & 0xff;
-    cpu.setRegU8(dr, cpu.signedMath ? cpu.getReg8(dr) % sx8(b) : cpu.getRegU8(dr) % b);
+    cpu.setRegU8(dr, cpu.signedMath ? imod(cpu.getReg8(dr), sx8(b)) : imod(cpu.getRegU8(dr), b));
     cpu.pc += 2;
   },
   0xd6: (cpu, opcode) => {
     // MOD w,=val
     const dr = opcode & 0xff;
     const w = wordImm(cpu);
-    cpu.setRegU16(dr, cpu.signedMath ? cpu.getReg16(dr) % sx16(w) : cpu.getRegU16(dr) % w);
+    cpu.setRegU16(
+      dr,
+      cpu.signedMath ? imod(cpu.getReg16(dr), sx16(w)) : imod(cpu.getRegU16(dr), w),
+    );
     cpu.pc += 2;
   },
   0xd7: (cpu, opcode) => {
@@ -572,7 +573,9 @@ const ops: Record<number, OpHandler> = {
     const dr = opcode & 0xff;
     cpu.setRegU32(
       dr,
-      cpu.signedMath ? cpu.getReg32(dr) % (dwordImm(cpu) | 0) : cpu.getRegU32(dr) % dwordImm(cpu),
+      cpu.signedMath
+        ? imod(cpu.getReg32(dr), dwordImm(cpu) | 0)
+        : imod(cpu.getRegU32(dr), dwordImm(cpu)),
     );
     cpu.pc += 4;
   },

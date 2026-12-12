@@ -7,6 +7,7 @@ import { REG_3, REG_39 } from "../constants.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
 import { KCPU } from "./cpu.ts";
+import { DivideFault } from "./fault.ts";
 
 const SYSFUNC = 0xfa10;
 const TERM = 0xfe02;
@@ -60,5 +61,47 @@ describe("nested exec (C: ExecKE with a global PC)", () => {
     const { cpu, outer } = setup([TERM]);
     cpu.exec(outer);
     expect(cpu.killPgm & 1).toBe(1); // the inner TERM alone would not (not the main .KE)
+  });
+});
+
+describe("integer divide errors (C: x86 #DE, the original crashes)", () => {
+  const DIV_DD = 0x1a20; // DIV R8,R12 (operands are register byte offsets: Rn at 4n)
+  const MOD_DD = 0x1d20; // MOD R8,R12
+  const R8 = 0x20;
+  const R12 = 0x30;
+
+  function run(op: number, r8: number, r12: number, signed: boolean): KCPU {
+    const space = new AddressSpace();
+    const cpu = new KCPU(space);
+    const ke = makeKE(space, "main.ke", [op, R12, HALT]);
+    cpu.mainKE = ke;
+    cpu.signedMath = signed ? 1 : 0;
+    cpu.setRegU32(R8, r8);
+    cpu.setRegU32(R12, r12);
+    cpu.setRegU32(REG_3, 0x20);
+    cpu.exec(ke);
+    return cpu;
+  }
+
+  it("faults on division by zero and signed INT_MIN / -1, with R3 at the instruction", () => {
+    for (const [op, r8, r12, signed] of [
+      [DIV_DD, 10, 0, false],
+      [MOD_DD, 10, 0, true],
+      [DIV_DD, 0x80000000, 0xffffffff, true],
+      [MOD_DD, 0x80000000, 0xffffffff, true],
+    ] as const) {
+      expect(() => run(op, r8, r12, signed)).toThrow(DivideFault);
+    }
+    const space = new AddressSpace();
+    const cpu = new KCPU(space);
+    const ke = makeKE(space, "main.ke", [DIV_DD, R12, HALT]);
+    cpu.setRegU32(REG_3, 0x20);
+    expect(() => cpu.exec(ke)).toThrow(DivideFault); // R8 = R12 = 0
+    expect(cpu.getRegU32(REG_3)).toBe(0x20);
+  });
+
+  it("divides INT_MIN by -1 as unsigned numbers without a fault", () => {
+    expect(run(DIV_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0);
+    expect(run(MOD_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0x80000000);
   });
 });

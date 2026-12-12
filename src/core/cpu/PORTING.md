@@ -58,8 +58,10 @@ an unsigned 32-bit number.
 
 - Sums/differences: compute in JS numbers, then `>>> 0` (or let a setter truncate).
 - DWORD × DWORD: `Math.imul(a, b) >>> 0`. Byte/word products fit in a double.
-- Division: `Math.trunc(a / b)` (exact for 32-bit operands), `%` has C semantics. Division by
-  zero and `INT_MIN / -1` trap on x86 and in the reference; those cases are discarded.
+- Division: `idiv(a, b)` / `imod(a, b)` from `fault.ts` (`Math.trunc(a / b)` is exact for
+  32-bit operands, `%` has C semantics). Division by zero and signed 32-bit `INT_MIN / -1`
+  raise #DE on x86 and crash the original; they throw `DivideFault` (QWORD: only division
+  by zero; the original's 64-bit division routine wraps INT64_MIN / -1).
 - Shifts: `(x << n) >>> 0`, unsigned `x >>> n`, signed `(x | 0) >> n`. JS masks shift counts
   with 31 like x86.
 - Casts: `(char)x` → `sx8(x)`, `(short)x` → `sx16(x)`, `(long)x` → `x | 0`, back to `DWORD`
@@ -112,7 +114,9 @@ Note: a bare `-t "0xFF"` matches nothing (the CLI parses it as the number 255); 
 suffix such as `-t "0xFF 0x"`.
 
 Cases where either side faults are discarded (the reference is not even run when the JS side
-faults). Batches of `FUZZ_RUNS` cases are repeated until at least 10% of `FUZZ_RUNS` cases were
+faults). On the JS side only `MemoryFault`, `DivideFault` and DataView/register-block range
+errors count as faults; any other error fails the test. Fault behaviour itself (same fault,
+nothing written before it) is therefore covered by unit tests, not by the fuzzing. Batches of `FUZZ_RUNS` cases are repeated until at least 10% of `FUZZ_RUNS` cases were
 compared (at most 20 batches); a test fails if no case at all could be compared. A mismatch
 prints the instruction, operands, PC, initial flags and every differing register byte, flag
 and memory byte.
