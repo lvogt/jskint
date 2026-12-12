@@ -60,24 +60,34 @@ against the physical size; `LineBMB` consuming line-style bits only for plotted 
 K programs hold bitmap handles as DWORDs (C: the `PBMB` pointer); the registry is the table
 behind them, for the step 7 syscalls:
 
-- `create(w, h, sysBM)` returns a `Bitmap` linked at the front of the list; `createHandle`
-  returns its handle (SYS_CREBM: R15 = handle, 0 on failure). `add(bitmap)` links a bitmap
+- `create(w, h, sysBM)` returns a `Bitmap` linked at the front of the list; `createHandle(w,
+h)` returns its handle (SYS_CREBM: R15 = handle, 0 on failure). `add(bitmap)` links a bitmap
   made elsewhere (`loadBMB`, `loadJPEG`: C calls CreateBMB inside them) and returns the handle.
 - Handles are nonzero, handed out in increasing order and not reused soon (a stale handle does
   not alias a newer bitmap). `get(handle)` returns `null` for 0 (the screen: pass it on as
   `null` to the drawing functions, they use `gfx.kBuf`), the bitmap, or `undefined` for an
   invalid or deleted handle; the syscall layer decides what to do (C: undefined behaviour).
+  Handles are read as DWORDs.
 - `delete(bitmap)` / `deleteHandle(handle)` unlink (SYS_DELBM); `list()` is the list newest
   first; `deleteAll()` is the loop of SysCleanup.
-- `sysBM = TRUE` (the screen and GDI work bitmaps; `CreateDIBSection`) creates an ordinary
-  framebuffer-backed `Bitmap`; only `isSystem()` remembers it.
-- `gfx.createScreen(w, h)` is the bitmap part of InitScreen (deletes the old `kBuf`, creates
-  a system bitmap, zero = black). `gfx.deleteBitmap()` also clears `kBuf` if the screen is
-  deleted (C: dangling pointer). The screen's size policy and presenting it stay with the
-  platform (step 8). The temporary bitmaps of `StretchBMB`/`CompressBMB` are not registered
-  (C links and unlinks them within the call, invisible to K).
-- Failure: sizes whose `linelen` does not fit a WORD (width > 21845; C wraps `linelen` and
-  corrupts memory) or that cannot be allocated return null / handle 0.
+- `sysBM = TRUE` (the screen and the system font work bitmap; `CreateDIBSection`) creates an
+  ordinary framebuffer-backed `Bitmap` that is in the list but gets **no handle** (`add`
+  returns 0): K code never sees their pointers in C, so here no handle value reaches them and
+  SYS_DELBM cannot delete the screen. `isSystem()` tells them apart.
+- `gfx.initScreen(displayW, displayH, minW, minH)` is the bitmap part of InitScreen: physical
+  size = the largest of the display size, the requested size and 3072 x 2048; logical size =
+  the requested size (0 x 0 for the start-up call InitScreen(0, 0)), or the old screen's for
+  `minW = -1`. As in C only `logW`/`logH` are set afterwards, so the clip rectangle stays the
+  physical size. `gfx.createScreen(physW, physH, logW, logH)` is the step below (exact sizes,
+  e.g. for tests). Posting KHDR_SCREEN_CHANGE when a screen existed before, and
+  `PhysicalScreenSizeIndex`, stay with the caller. `gfx.deleteBitmap()` also clears `kBuf`
+  if the screen is deleted (C: dangling pointer). Presenting the screen and reading the
+  display size are the platform's job (step 8). The temporary bitmaps of
+  `StretchBMB`/`CompressBMB` are not registered (C links and unlinks them within the call,
+  invisible to K).
+- Failure: `createBitmap(w, h)` (used by `create`, `loadBMB` and `loadJPEG`) returns null
+  for sizes whose `linelen` does not fit a WORD (width 21845 and up; C wraps `linelen` and
+  corrupts memory) or that cannot be allocated; the registry then hands out handle 0.
 
 ## JPEG
 
@@ -106,13 +116,21 @@ files that fail to decode are remembered as failures (LoadJPEG returns NULL, lik
 corrupt file). Alternatives rejected: a pure-TS decoder in core (a baseline-only decoder is
 easy but progressive/arithmetic/restart/ subsampling variants are not, and bit-exactness with
 libjpeg's integer IDCT and fancy upsampling would need a careful port of jidctint/jdsample/
-jdmerge, a larger job than its value; browsers use libjpeg-turbo, which implements the same
-default algorithms), blocking on the async decoder (impossible on the main thread; with the
+jdmerge, a larger job than its value; Chromium and Firefox use libjpeg-turbo, which
+implements the same default algorithms, Safari its own decoder), blocking on the async decoder (impossible on the main thread; with the
 CPU in a worker `Atomics.wait` would work but ties core to threading), and decoding lazily
 with a retry (changes program behaviour). The one cost is up-front decode time and memory
 (RGBA of every picture); a platform may prime lazily per scene by listing the files a game's
 folders hold, or keep only the compressed bytes and decode ahead of the K program's
 `SYS_LOADLOSSYBM` if it can predict it. No pure-TS decoder is provided.
+
+What the decoder must reject to match KINT: djpeg.c's libjpeg is cut down and always outputs
+RGB. It decodes grayscale (converted to RGB), YCbCr and RGB JPEGs with Huffman coding
+(baseline, extended and progressive: SOF0-2), but fails on CMYK / YCCK (four components), on
+arithmetic coding (SOF9, SOF10; not in the free libjpeg 6b) and on the lossless and
+hierarchical types (SOF3, SOF5-7, SOF11, SOF13-15): LoadJPEG returns NULL. Browsers decode
+some of these, so the platform decoder should return null for a frame header of another
+SOF type or with four components. Pixel values are not expected to match libjpeg 6b exactly.
 
 ## System fonts
 
@@ -158,8 +176,10 @@ What the renderer provides, and what cannot match GDI byte for byte:
 - GDI's font fallback (the Cyrillic height probe, other scripts) and font mapping of
   `lfPitchAndFamily` are the platform's business; `SysFontStyle` carries the face name
   and the flags.
-- `SetTextColor(CLR_NONE)` is rejected by GDI and keeps the previous colour; this is
-  mirrored.
+- `SetTextColor(CLR_NONE)` is assumed to be rejected by GDI (keeping the previous colour)
+  and mirrored that way; not verified on Windows yet.
+- `initSysFonts` a second time frees the previous fonts and work bitmap first; C leaks them
+  (the old work bitmap stays in the bitmap list).
 - With `ST_CALC_LEN` and `CLR_NONE` the C copies from `pBM` (which may be invalid) into the
   work bitmap before measuring; that copy is skipped.
 - UTF-8 is converted with the replacement character for invalid input (like
@@ -192,11 +212,12 @@ run the same call on both implementations and compare every pixel and mask byte,
 style and the `InvalidateScreen` rectangles. The harness gives every allocation zeroed guard
 zones so that the original's reads slightly outside a bitmap are comparable. Cases where the
 reference traps are discarded (and the module re-instantiated). `FUZZ_RUNS`, `FUZZ_SEED`,
-`FUZZ_STATS=1` work as for the CPU; the `CreateBMB` fields and the `LoadJPEG` wrapper (djpeg.c's function extracted with
-stand-ins for the libjpeg calls, a made-up "JPEG" format: WORD w, WORD h, RGB rows) are
-compared the same way. The system font code and the registry's list/handle logic have unit
-tests only (the original needs GDI / has no testable surface). Font tests also use the real `fonts` file if found
-(`KINT_FONTS=<path>`, `KINT_VENDOR=<kint50 dir>` or `vendor/kint50/bin/fonts`).
+`FUZZ_STATS=1` work as for the CPU. The `CreateBMB` fields and the `LoadJPEG` wrapper
+(djpeg.c's function extracted with stand-ins for the libjpeg calls, a made-up "JPEG" format:
+WORD w, WORD h, RGB rows) are compared the same way. The system font code and the registry's
+list/handle logic have unit tests only (the original needs GDI / has no testable surface).
+Font tests also use the real `fonts` file if found (`KINT_FONTS=<path>`,
+`KINT_VENDOR=<kint50 dir>` or `vendor/kint50/bin/fonts`).
 
 ## To re-check later
 
@@ -206,10 +227,13 @@ tests only (the original needs GDI / has no testable surface). Font tests also u
 
 ## Decisions
 
-- Handles are small increasing integers, not reused soon; 0 = failure / screen.
-- Loaders return unregistered bitmaps unless given a registry; the syscall layer calls
-  `bitmaps.add()` (the list order only differs for bitmaps C creates and deletes inside one call).
+- Handles are small increasing integers, not reused soon; 0 = failure / screen. System bitmaps
+  have no handle.
+- `loadBMB` returns an unregistered bitmap, `loadJPEG` one unless given a registry; the syscall
+  layer calls `bitmaps.add()` (the list order only differs for bitmaps C creates and deletes
+  inside one call). Both size-check through `createBitmap` like `create`.
 - JPEG decoding is injected and synchronous; the browser side pre-decodes into `JpegCache`.
   No JPEG decoder in core.
 - System fonts are a renderer interface; `pW` is not ported (never written by the original).
-- Screen bitmap handling (`createScreen`) is in `Gfx`; where the screen comes from is step 8.
+- Screen sizing (`initScreen`, InitScreen's rule) is in `Gfx`; the display size and
+  presenting the screen are step 8.
