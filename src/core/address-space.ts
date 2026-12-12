@@ -157,15 +157,16 @@ export class AddressSpace {
 
   /**
    * Writes `str` (one byte per char, Latin-1) and a terminating NUL at `address`. Faults like
-   * `bytes` (then nothing is written); chars above U+00FF are a caller error (RangeError).
+   * `bytes`; chars above U+00FF are a caller error (RangeError). Either way nothing is written.
    */
   setCString(address: number, str: string): void {
-    const out = this.bytes(address, str.length + 1);
     for (let i = 0; i < str.length; i++) {
-      const c = str.charCodeAt(i);
-      if (c > 0xff) throw new RangeError(`Not a Latin-1 string: ${JSON.stringify(str)}`);
-      out[i] = c;
+      if (str.charCodeAt(i) > 0xff) {
+        throw new RangeError(`Not a Latin-1 string: ${JSON.stringify(str)}`);
+      }
     }
+    const out = this.bytes(address, str.length + 1);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i);
     out[str.length] = 0;
   }
 

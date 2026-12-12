@@ -116,8 +116,12 @@ DWORD Kopen(char *fname, int oflags, BYTE dir) {
   return file_handle;
 }
 DWORD Kseek(DWORD fh, DWORD off, int origin) {
-  if (!file_open(fh)) return 0xFFFFFFFF;
-  file_pos = (origin == SEEK_END ? file_len : origin == SEEK_CUR ? file_pos : 0) + off;
+  long pos;
+  if (!file_open(fh) || origin < SEEK_SET || origin > SEEK_END) return 0xFFFFFFFF;
+  /* _lseek: a signed offset; a position before the start fails and keeps the old one */
+  pos = (long)(origin == SEEK_END ? file_len : origin == SEEK_CUR ? file_pos : 0) + (long)off;
+  if (pos < 0) return 0xFFFFFFFF;
+  file_pos = (DWORD)pos;
   return file_pos;
 }
 void Kclose(DWORD fh) {
@@ -127,7 +131,7 @@ DWORD Kstat(char *fname, BYTE dir, DWORD *modtim, BYTE *filtyp) {
   (void)fname; (void)dir; (void)modtim; (void)filtyp;
   return 0xFFFFFFFF;
 }
-DWORD Keof(DWORD fh) { return file_open(fh) ? file_pos >= file_len : 0xFFFFFFFF; }
+DWORD Keof(DWORD fh) { return file_open(fh) ? file_pos == file_len : 0xFFFFFFFF; }
 DWORD Kread(DWORD fh, BYTE *p, DWORD n) {
   DWORD i = 0;
   if (!n) return 0;

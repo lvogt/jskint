@@ -124,7 +124,7 @@ describe("SYS_LOADKE", () => {
   it("rejects a newer .KE and file names GetFileName refuses", () => {
     const env = setup({ "SUB.KE": keImage({ handlers: {}, major: 6 }).file });
     expect(load(env)).toBe(0);
-    expect(env.host.messages).toEqual(["This .KE file requires a newer KINT"]);
+    expect(env.host.messages).toEqual(["This .KE file requires a newer KINT.EXE"]);
     env.cpu.setRegU32(REG_15, 0x104); // "..\X"
     expect(() => {
       env.call(SYS_LOADKE);

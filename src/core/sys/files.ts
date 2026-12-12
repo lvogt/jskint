@@ -31,8 +31,10 @@
  *   a printer DC (StartPage/EndPage on a NULL HDC fail), as here. KPrintFont and
  *   KPrintGetTextSize would store uninitialized locals without a DC (GetTextMetrics fails);
  *   the port stores 0 in R38, R37 (PRINTFONT) and R15, R14, R13 (PRINTGETTEXTSIZE). The other
- *   printing functions draw on a NULL DC in C, which draws nothing, and do nothing here
- *   (they also read no K memory, so they never fault).
+ *   printing functions draw on a NULL DC in C, which draws nothing, and do nothing here.
+ *   C still reads their K arguments (PRINTTEXT / PRINTGETTEXTSIZE convert the string,
+ *   PRINTLINES reads the points, PRINTBM blits the bitmap R14 into a temporary one) and
+ *   would crash on bad ones; the port skips those reads, so it never faults there.
  * - SYS_MAKESHARECOPY ("sharing a copy" of the game's files to a setup program is not
  *   supported, decision of 2026-12-12): R14 = 0xFFFFFFFF (error) for both phases, no file is
  *   touched. (The phases after an error would find pNxtSrc NULL in C and crash.)

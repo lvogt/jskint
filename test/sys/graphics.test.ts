@@ -564,6 +564,35 @@ describe("text", () => {
     expect(textSizeBMB(g, new Uint8Array([72]))).toEqual({ w: 11, h: 8, a: 6 });
   });
 
+  it("fills the width table glyph by glyph as C's four loops do", () => {
+    const env = createTestEnv();
+    // one font, 192 glyphs with distinct cell (byte 0) and base (byte 3) widths, no pixels
+    const glyphAt = 2 + 4 + 6 + 4 * 192;
+    const data = new Uint8Array(glyphAt + 4 * 192);
+    const v = new DataView(data.buffer);
+    v.setUint16(0, 1, true);
+    v.setUint32(2, 6, true);
+    v.setUint16(6, 8, true);
+    v.setUint16(8, 6, true);
+    const cell = (g: number): number => (g + 1) & 0xff;
+    const base = (g: number): number => (3 * g + 7) & 0xff;
+    for (let g = 0; g < 192; g++) {
+      v.setUint32(12 + 4 * g, glyphAt + 4 * g, true);
+      data.set([cell(g), 0, 0, base(g)], glyphAt + 4 * g);
+    }
+    env.gfx.fonts = new Fonts(data);
+    env.cpu.space.setU8(env.cpu.getRegU32(0) + KHDR_MAJOR_INTERP_REV, 5);
+    env.cpu.setRegU8(REG_94, 1);
+    words(env, { [REG_39]: 0, [REG_38]: 0 });
+    dwords(env, { [REG_13]: 0x200 });
+    env.call(SYS_GETFONT);
+    // pmach.c: 0-31 and 128-159 get glyph 127-32, 32-127 glyph i-32, 160-255 glyph i-64
+    const glyph = (i: number): number =>
+      i < 32 || (i >= 128 && i < 160) ? 95 : i < 128 ? i - 32 : i - 64;
+    const expected = Array.from({ length: 256 }, (_, i) => [base(glyph(i)), cell(glyph(i))]).flat();
+    expect([...env.cpu.space.getBytes(env.cpu.getRegU32(REG_1) + 0x200, 512)]).toEqual(expected);
+  });
+
   it("throws for text without a fonts file", () => {
     const env = createTestEnv();
     putString(env, 0x20, "x");

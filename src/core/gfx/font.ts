@@ -12,7 +12,7 @@ import type { Bitmap } from "./bitmap.ts";
 import { blend } from "./blit.ts";
 import { rectBMB } from "./draw.ts";
 import type { Gfx } from "./gfx.ts";
-import { setupBMD } from "./gfx.ts";
+import { GfxError, setupBMD } from "./gfx.ts";
 
 /** The contents of the `fonts` file. */
 export class Fonts {
@@ -148,7 +148,7 @@ function strEnd(str: Uint8Array): number {
  */
 export function textSizeBMB(g: Gfx, str: Uint8Array): TextSize {
   const f = g.fonts;
-  if (!f) throw new Error("fonts not loaded");
+  if (!f) throw new GfxError("fonts not loaded");
   const fo = f.fontOffset(g.curFont);
   const h = f.u16(fo); // height of cells
   const a = f.u16(fo + 2); // AscendingHeight of cells
@@ -203,7 +203,7 @@ export function fitFont(g: Gfx, text: Uint8Array, w: number, h: number, flags: n
 /** Port of TextBMB: draws `str` at x, y (top left) in the current font and colours. */
 export function textBMB(g: Gfx, bmD: Bitmap | null, x: number, y: number, str: Uint8Array): void {
   const f = g.fonts;
-  if (!f) throw new Error("fonts not loaded");
+  if (!f) throw new GfxError("fonts not loaded");
   const dBM = setupBMD(g, bmD);
   // `CurBackColor>=0` is always true for a DWORD: the background is always "filled"
   // (a fill colour of 0xFFFFFFFF draws nothing).

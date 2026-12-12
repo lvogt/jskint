@@ -79,7 +79,7 @@ export function loadKE(file: Uint8Array, name: string): KE {
   const reqMajor = header.getUint8(KHDR_MAJOR_INTERP_REV);
   const reqMinor = header.getUint8(KHDR_MINOR_INTERP_REV);
   if (requiresNewerInterpreter(reqMajor, reqMinor)) {
-    throw new KELoadError("This .KE file requires a newer KINT");
+    throw new KELoadError("This .KE file requires a newer KINT.EXE");
   }
 
   const codeSize = header.getUint32(KHDR_CODE_SIZE, true);

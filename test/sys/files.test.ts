@@ -422,6 +422,13 @@ describe("SYS_ALLOCMEM / SYS_FREEMEM", () => {
     env.cpu.setRegU32(REG_15, 0xffffffff);
     env.call(SYS_ALLOCMEM);
     expect(env.cpu.getRegU32(REG_15)).toBe(0);
+    // no free slot left (AddressSpace.map throws)
+    env.cpu.space.map = () => {
+      throw new Error("Address space exhausted");
+    };
+    env.cpu.setRegU32(REG_15, 16);
+    env.call(SYS_ALLOCMEM);
+    expect(env.cpu.getRegU32(REG_15)).toBe(0);
   });
 
   it("FREEMEM of 0 does nothing; anything else that is not a block faults", () => {
