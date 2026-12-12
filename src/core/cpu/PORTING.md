@@ -79,6 +79,26 @@ are in `ops/shared.ts`. Fall-through between cases: share the code via a helper.
 `cpu.halted = true`; `pKE == &mainKE` is `cpu.isMainKE()`; `SysFunc(pKE, n)` is
 `cpu.callSysFunc(n)`. `#ifdef GEEK_TRACE*` / `CHECKWORDALIGN` blocks are dead code: skip them.
 
+## Performance shortcuts
+
+Handlers may deviate from a literal translation for speed when the result is provably the
+same bytes, and the differential tests still compare against the C reference:
+
+- **Memory:** go through `AddressSpace` (it caches the recently used block). For bulk
+  operations, `space.locate(addr, len)` resolves the block once; fall back to the checked
+  single accesses when it returns -1, so faults happen where C's accesses would.
+- **Float/double stacks:** shifted slot by slot through the block's DataView in C order (not
+  `copyWithin`: slower for such small ranges).
+- **Float arithmetic:** `f32Arith` / `f64Arith` take an operation constant (`F_ADD` …), no
+  callbacks. Double-stack ops read numbers directly and only use BigInt for NaN operands.
+- **Soft float (`kfloat.ts`):** native `Math.fround` fast paths where they equal float.c
+  (normal operands and result; see the comment there), literal port (`kf*Literal`) otherwise.
+  `src/core/cpu/kfloat.test.ts` compares both on millions of operand pairs.
+
+Measure with `pnpm bench` (Node) and **in browsers** (`pnpm dev`, open `/bench.html`): the
+product runs in browser engines, and results differ between them (typed-array registers were
+slower than DataView in Chromium, for example). Keep a change only if it helps there.
+
 ## Testing
 
 ```sh
