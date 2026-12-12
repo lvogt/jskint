@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>JSKINT CPU benchmark</title>
+  </head>
+  <body>
+    <h1>JSKINT CPU benchmark</h1>
+    <p>
+      Hand-assembled instruction loops run through KCPU.exec(), in million instructions per second.
+    </p>
+    <pre id="out">running…</pre>
+    <script type="module">
+      import { benchAll } from "./scripts/bench/loops.ts";
+
+      const seconds = Number(new URLSearchParams(location.search).get("seconds") ?? 1);
+      const out = document.getElementById("out");
+      const results = {};
+      out.textContent = "";
+      // Let the page render between loops.
+      setTimeout(() => {
+        benchAll(seconds, (name, mips) => {
+          results[name] = mips;
+          out.textContent += `${name.padEnd(12)} ${mips.toFixed(1).padStart(7)} MIPS\n`;
+        });
+        window.benchResults = results;
+      }, 0);
+    </script>
+  </body>
+</html>
