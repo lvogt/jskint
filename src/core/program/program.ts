@@ -592,6 +592,10 @@ export class Program {
     if (logW > screen.physW || logH > screen.physH) {
       if (this.initScreen(logW, logH)) yield* this.screenChanged();
     }
+    // CS_HREDRAW | CS_VREDRAW: Windows invalidates the whole client area
+    if (area.w > 0 && area.h > 0) {
+      this.invalid = union(this.invalid, { left: 0, top: 0, right: area.w, bottom: area.h });
+    }
     const kstate = area.state === "maximized" ? K_MAXIMIZED : K_RESTORED;
     this.addMsg(KHDR_WINDOW_SIZE, logW, logH, kstate);
     if (this.ready) yield* this.sendNextMsg();

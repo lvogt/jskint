@@ -264,6 +264,7 @@ describe("the message loop", () => {
     });
     s.settle();
     s.log.length = 0;
+    s.program.takePainted(); // the start-up's whole client area
     draws = 1;
     s.program.post({ type: "char", code: 0x61 });
     s.settle();
@@ -289,6 +290,7 @@ describe("suspension", () => {
     s.settle();
     s.platform.time = 1000;
     s.log.length = 0;
+    s.program.takePainted();
     s.program.post({ type: "key", down: true, vk: 0x70, sys: false });
     expect(s.settle()).toEqual({ state: "sleeping", until: 1250 });
     // input during the sleep waits in the Windows queue
@@ -416,6 +418,8 @@ describe("MainWndProc", () => {
     s.settle();
     expect(log).toEqual(["TIMER 0 0 0", `WINDOW_SIZE 800 600 ${K_MAXIMIZED}`, "IDLE 0 0 0"]);
     expect(s.program.gfx.kBuf?.logW).toBe(800);
+    // CS_HREDRAW | CS_VREDRAW: the whole client area is painted again
+    expect(s.program.takePainted()).toEqual({ left: 0, top: 0, right: 800, bottom: 600 });
   });
 
   it("WM_SIZE minimized / restored: WINDOW_HIDDEN, music paused and resumed", () => {
