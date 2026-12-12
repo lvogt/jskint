@@ -31,8 +31,8 @@ describe("loadKE", () => {
     expect(ke.stackBase).toBe(32);
     expect(ke.reg4).toBe(32);
     expect(ke.reg5).toBe(32);
-    expect(ke.mem.getU32(20)).toBe(0x04030201);
-    expect(ke.mem.getU32(24)).toBe(0);
+    expect(ke.mem.view.getUint32(20, true)).toBe(0x04030201);
+    expect(ke.mem.view.getUint32(24, true)).toBe(0);
     expect([ke.reqMajor, ke.reqMinor]).toEqual([4, 3]);
   });
 

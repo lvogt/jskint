@@ -19,16 +19,20 @@ export class MemoryFault extends RangeError {
 interface Region {
   readonly base: number;
   readonly mem: KMemory;
-  /** `mem.view` and `mem.size`, kept here for the access fast path. */
+  /** `mem.view`, `mem.bytes` and `mem.size`, kept here for the access fast path. */
   readonly view: DataView;
+  readonly bytes: Uint8Array;
   readonly size: number;
 }
+
+const NO_BYTES = new Uint8Array(0);
 
 /** Placeholder for "no recently used region": no address is inside it. */
 const NO_REGION: Region = {
   base: 0,
   mem: undefined as unknown as KMemory,
-  view: new DataView(new ArrayBuffer(0)),
+  view: new DataView(NO_BYTES.buffer),
+  bytes: NO_BYTES,
   size: 0,
 };
 
@@ -49,12 +53,19 @@ export class AddressSpace {
   private lastBase = 0;
   private lastSize = 0;
   private lastView: DataView = NO_REGION.view;
+  private lastBytes: Uint8Array = NO_REGION.bytes;
 
   /** Maps `mem` at `base` (64 KiB-aligned) or at the lowest free base above 0. Returns the base. */
   map(mem: KMemory, base?: number): number {
     const slotCount = Math.max(1, Math.ceil(mem.size / SLOT_SIZE));
     const first = base === undefined ? this.findFree(slotCount) : this.checkBase(base, slotCount);
-    const region: Region = { base: first * SLOT_SIZE, mem, view: mem.view, size: mem.size };
+    const region: Region = {
+      base: first * SLOT_SIZE,
+      mem,
+      view: mem.view,
+      bytes: mem.bytes,
+      size: mem.size,
+    };
     for (let i = 0; i < slotCount; i++) {
       this.slots[first + i] = region;
     }
@@ -70,14 +81,6 @@ export class AddressSpace {
       this.slots[i] = undefined;
     }
     if (this.last === region) this.setLast(NO_REGION);
-  }
-
-  /** The block containing `address` and the offset into it. Throws MemoryFault if unmapped. */
-  resolve(address: number): { mem: KMemory; offset: number } {
-    const a = address >>> 0;
-    const region = this.slots[a >>> SLOT_BITS];
-    if (!region) throw new MemoryFault(a);
-    return { mem: region.mem, offset: a - region.base };
   }
 
   /**
@@ -96,6 +99,66 @@ export class AddressSpace {
   /** The DataView of the block found by the last successful `locate` (or access). */
   get view(): DataView {
     return this.lastView;
+  }
+
+  /** The bytes of the block found by the last successful `locate` (or access). */
+  get u8(): Uint8Array {
+    return this.lastBytes;
+  }
+
+  /**
+   * The bytes `[address, address + length)` as a view into the block holding them (no copy).
+   * Throws MemoryFault if the range is not inside one mapped block. A length of 0 gives an
+   * empty array without checking `address` (C's mem* functions touch no memory then).
+   */
+  bytes(address: number, length: number): Uint8Array {
+    if (length === 0) return NO_BYTES;
+    const o = this.locate(address, length);
+    if (o < 0) throw new MemoryFault(this.faultAddress(address));
+    return this.lastBytes.subarray(o, o + length);
+  }
+
+  /** A copy of the bytes `[address, address + length)`; faults like `bytes`. */
+  getBytes(address: number, length: number): Uint8Array {
+    return this.bytes(address, length).slice();
+  }
+
+  /** Writes `data` at `address`; faults like `bytes` (then nothing is written). */
+  setBytes(address: number, data: Uint8Array): void {
+    this.bytes(address, data.length).set(data);
+  }
+
+  /**
+   * C strlen: the number of bytes before the first NUL at `address`. The string must end
+   * inside its block: MemoryFault (at the end of the block) otherwise, where C would read
+   * on into foreign memory.
+   */
+  strlen(address: number): number {
+    const o = this.locate(address, 1);
+    if (o < 0) throw new MemoryFault(address);
+    const bytes = this.lastBytes;
+    const end = bytes.indexOf(0, o);
+    if (end < 0) throw new MemoryFault(this.lastBase + bytes.length);
+    return end - o;
+  }
+
+  /** The NUL-terminated string at `address`, one char per byte (Latin-1); faults like `strlen`. */
+  getCString(address: number): string {
+    return latin1(this.bytes(address, this.strlen(address)));
+  }
+
+  /**
+   * Writes `str` (one byte per char, Latin-1) and a terminating NUL at `address`. Faults like
+   * `bytes` (then nothing is written); chars above U+00FF are a caller error (RangeError).
+   */
+  setCString(address: number, str: string): void {
+    const out = this.bytes(address, str.length + 1);
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c > 0xff) throw new RangeError(`Not a Latin-1 string: ${JSON.stringify(str)}`);
+      out[i] = c;
+    }
+    out[str.length] = 0;
   }
 
   getU8(address: number): number {
@@ -169,6 +232,14 @@ export class AddressSpace {
     return region.view;
   }
 
+  /** The first address of a range starting at `address` that is not in its block. */
+  private faultAddress(address: number): number {
+    const a = address >>> 0;
+    const region = this.slots[a >>> SLOT_BITS];
+    const end = region ? region.base + region.size : 0;
+    return a < end ? end : a;
+  }
+
   /** Offset of `address` in the recent block (after `region`). */
   private offset(address: number): number {
     return (address >>> 0) - this.lastBase;
@@ -179,6 +250,7 @@ export class AddressSpace {
     this.lastBase = region.base;
     this.lastSize = region.size;
     this.lastView = region.view;
+    this.lastBytes = region.bytes;
   }
 
   private findFree(slotCount: number): number {
@@ -202,4 +274,13 @@ export class AddressSpace {
     }
     return first;
   }
+}
+
+/** Bytes as a string, one char per byte (Latin-1; KINT's file names and window texts). */
+export function latin1(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return s;
 }

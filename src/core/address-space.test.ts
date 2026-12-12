@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AddressSpace, MemoryFault } from "./address-space.ts";
+import { AddressSpace, latin1, MemoryFault } from "./address-space.ts";
 import { KMemory } from "./memory.ts";
 
 const K64 = 0x10000;
@@ -142,5 +142,73 @@ describe("AddressSpace", () => {
     expect(space.locate(a + 16, 1)).toBe(-1);
     expect(space.locate(0, 0)).toBe(-1);
     expect(space.locate(b + 32, 0)).toBe(32); // empty range at the end
+  });
+
+  it("gives views and copies of byte ranges inside one block", () => {
+    const space = new AddressSpace();
+    const a = space.map(block(16));
+    const view = space.bytes(a + 2, 3);
+    expect([...view]).toEqual([2, 3, 4]);
+    view[0] = 99; // a live view
+    expect(space.getU8(a + 2)).toBe(99);
+    const copy = space.getBytes(a + 2, 3);
+    copy[0] = 1;
+    expect(space.getU8(a + 2)).toBe(99);
+    space.setBytes(a + 14, Uint8Array.of(7, 8));
+    expect(space.getU16(a + 14)).toBe(0x0807);
+    expect(space.bytes(0, 0).length).toBe(0); // length 0: no access, no fault
+    expect(space.u8.length).toBe(16);
+  });
+
+  it("faults at the first address outside the block, before writing anything", () => {
+    const space = new AddressSpace();
+    const a = space.map(block(16));
+    const faultAt = (f: () => unknown): number => {
+      try {
+        f();
+      } catch (error) {
+        if (error instanceof MemoryFault) return error.address;
+        throw error;
+      }
+      throw new Error("no fault");
+    };
+    expect(faultAt(() => space.bytes(a + 10, 7))).toBe(a + 16);
+    expect(faultAt(() => space.bytes(a + 20, 1))).toBe(a + 20); // unused rest of the slot
+    expect(faultAt(() => space.bytes(0x50000, 1))).toBe(0x50000);
+    expect(faultAt(() => space.bytes(a, 0x100000000 - 1))).toBe(a + 16);
+    expect(
+      faultAt(() => {
+        space.setBytes(a + 15, Uint8Array.of(1, 2));
+      }),
+    ).toBe(a + 16);
+    expect(space.getU8(a + 15)).toBe(15);
+  });
+
+  it("reads and writes C strings (Latin-1) that end inside their block", () => {
+    const space = new AddressSpace();
+    const a = space.map(new KMemory(8));
+    space.setCString(a, "Ab\xe9");
+    expect([...space.getBytes(a, 4)]).toEqual([0x41, 0x62, 0xe9, 0]);
+    expect(space.strlen(a)).toBe(3);
+    expect(space.strlen(a + 3)).toBe(0);
+    expect(space.getCString(a + 1)).toBe("b\xe9");
+    expect(() => {
+      space.setCString(a + 5, "abc"); // the NUL would not fit
+    }).toThrow(MemoryFault);
+    expect(space.getU8(a + 5)).toBe(0);
+    expect(() => {
+      space.setCString(a, "\u0100");
+    }).toThrow(RangeError);
+    space.setBytes(a, Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8)); // no NUL left
+    expect(() => space.strlen(a + 2)).toThrow(MemoryFault);
+    expect(() => space.getCString(a)).toThrow(MemoryFault);
+    expect(() => space.strlen(a + 8)).toThrow(MemoryFault);
+  });
+
+  it("decodes Latin-1 also for long byte strings", () => {
+    const bytes = new Uint8Array(20000).map((_, i) => 0x20 + (i % 0xdf));
+    const s = latin1(bytes);
+    expect(s.length).toBe(20000);
+    expect(s.charCodeAt(19999)).toBe(bytes[19999]);
   });
 });
