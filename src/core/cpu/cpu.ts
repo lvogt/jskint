@@ -101,6 +101,7 @@ export class KCPU {
       const o = this.pc - this.kode;
       const opcode = o >>> 0 <= codeLimit ? code.getUint16(o, true) : space.getU16(this.pc);
       this.pc += 2;
+      // `?? nop` never applies (256 entries); it only satisfies noUncheckedIndexedAccess.
       (dispatch[opcode >>> 8] ?? nop)(this, opcode);
       if (this.halted) break;
       // C stores the PC in R3 after every instruction (instructions can read R3).
