@@ -2,6 +2,7 @@
 // SetupBMD / SetupBMS.
 import type { Bitmap } from "./bitmap.ts";
 import type { Fonts } from "./font.ts";
+import { BitmapRegistry } from "./registry.ts";
 
 export class GfxError extends Error {}
 
@@ -18,6 +19,8 @@ const NO_BYTES = new Uint8Array(0);
 export class Gfx {
   /** The screen bitmap, used where a bitmap handle is NULL. */
   kBuf: Bitmap | null = null;
+  /** Every live bitmap and the handles K code holds (CreateBMB / DeleteBMB, see registry.ts). */
+  readonly bitmaps = new BitmapRegistry();
   /** SYS_ALPHABLEND: AlphaBlendD (WORD); 0 disables blending. AlphaBlendS = 255 - D. */
   alphaBlendD = 0;
   alphaBlendS = 255;
@@ -57,6 +60,33 @@ export class Gfx {
   tspbits = 0;
   tabits: Uint8Array = NO_BYTES;
   tapbits = 0;
+
+  /**
+   * The screen bitmap part of InitScreen(): deletes the old `kBuf`, creates a new one (a
+   * system bitmap, zero = black) of the physical size w x h and returns it (null if it cannot
+   * be created, where C shows "Failed creating screen BITMAP" and exits). Sizing the screen
+   * (the 3072 x 2048 minimum) and presenting it is the platform's job.
+   */
+  createScreen(w: number, h: number): Bitmap | null {
+    this.bitmaps.delete(this.kBuf);
+    this.kBuf = this.bitmaps.create(w, h, true);
+    return this.kBuf;
+  }
+
+  /**
+   * DeleteBMB() with the screen taken into account: deleting the screen bitmap leaves C with
+   * a dangling `kBuf`; here `kBuf` becomes null (drawing to the screen then throws).
+   */
+  deleteBitmap(bm: Bitmap | null): void {
+    if (bm && bm === this.kBuf) this.kBuf = null;
+    this.bitmaps.delete(bm);
+  }
+
+  /** SysCleanup(): deletes all bitmaps including the screen. */
+  deleteAllBitmaps(): void {
+    this.bitmaps.deleteAll();
+    this.kBuf = null;
+  }
 
   /** `bmD == kBuf` followed by InvalidateScreen(). */
   invalidate(bm: Bitmap, x1: number, y1: number, x2: number, y2: number): void {
