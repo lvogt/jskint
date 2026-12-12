@@ -8,6 +8,7 @@ import {
   f32BitsToF64Bits,
   f64Arith,
   f64BitsToF32Bits,
+  isNaNHiLo,
   truncToI32Bits,
   truncToI64Bits,
 } from "./bits.ts";
@@ -89,5 +90,22 @@ describe("x86 float -> integer conversion", () => {
     for (const v of [NaN, Infinity, -Infinity, 2 ** 63, -(2 ** 64), 1e300]) {
       expect(truncToI64Bits(v)).toBe(0x8000000000000000n);
     }
+  });
+});
+
+describe("isNaNHiLo (double as high and low DWORD)", () => {
+  it.each([
+    ["+infinity", 0x7ff00000, 0, false],
+    ["-infinity", 0xfff00000, 0, false],
+    ["lowest signalling NaN payload in the low DWORD", 0x7ff00000, 1, true],
+    ["negative, payload bit 31 of the low DWORD", 0xfff00000, 0x80000000, true],
+    ["payload in the high DWORD only", 0x7ff00001, 0, true],
+    ["default quiet NaN", 0x7ff80000, 0, true],
+    ["all ones", 0xffffffff, 0xffffffff, true],
+    ["largest finite", 0x7fefffff, 0xffffffff, false],
+    ["smallest denormal", 0x00000000, 1, false],
+    ["-0", 0x80000000, 0, false],
+  ])("%s", (_, hi, lo, nan) => {
+    expect(isNaNHiLo(hi, lo)).toBe(nan);
   });
 });
