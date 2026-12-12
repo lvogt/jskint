@@ -25,7 +25,8 @@
  *   SYS_GETSCREENSIZE report what `env.host` says (unverified: C's `hWndMain` is assumed to
  *   exist, i.e. the `hWndMain == NULL` / `GetMonitorInfo` failure paths with their stale
  *   globals are not reproduced).
- * - SYS_FLUSHSCREEN: `host.flushScreen()`, the host presents and resumes the program.
+ * - SYS_FLUSHSCREEN: `host.flushScreen()`, the host presents and resumes the program (not in
+ *   a run nested by SYS_MSGKE etc., which cannot be suspended: see `cpu.canSuspend`).
  */
 import {
   KHDR_MAJOR_INTERP_REV,
@@ -313,7 +314,7 @@ export const graphicsSysFuncs: SysGroup = ({ cpu, gfx, files, jpeg, host }) => {
       cpu.setRegU16(REG_37, index);
     },
     [SYS_FLUSHSCREEN]: () => {
-      if (host.flushScreen()) cpu.suspend();
+      if (host.flushScreen(cpu.canSuspend)) cpu.suspend();
     },
     [SYS_RECTEDGED]: () => {
       rectBMB(

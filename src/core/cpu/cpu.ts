@@ -63,8 +63,9 @@ export class KCPU {
    * is a global: when the inner run returns, `ke`, `kode` and the run state (`halted`,
    * `suspended`, `stepLimitHit`, `steps`) are the caller's again, while `pc` stays where
    * the inner .KE stopped. The caller then executes the inner .KE's final instruction
-   * (HALT, or TERM) itself, so its event ends right after the SysFunc. A suspension or
-   * step limit inside a nested run cannot be resumed: the outer run continues regardless.
+   * (HALT, or TERM) itself, so its event ends right after the SysFunc. A nested run cannot
+   * be suspended (see `canSuspend`); a step limit inside it cannot be resumed: the outer run
+   * continues regardless.
    */
   exec(ke: KE, maxSteps = Number.POSITIVE_INFINITY): number {
     const { ke: outerKE, kode, halted, suspended, stepLimitHit, steps } = this;
@@ -133,8 +134,18 @@ export class KCPU {
     return this.ke !== undefined && this.ke === this.mainKE;
   }
 
+  /**
+   * Whether `suspend()` is possible: not inside a nested run (a SysFunc handler running
+   * another .KE), whose state the outer run cannot resume. SysFuncs that wait in C (KSleep,
+   * FlushScreen) just go on there, as C does after its blocking wait.
+   */
+  get canSuspend(): boolean {
+    return this.depth <= 1;
+  }
+
   /** Requests to leave exec() after the current instruction; R3 then holds the resume PC. */
   suspend(): void {
+    if (!this.canSuspend) throw new Error("A nested exec() cannot be suspended");
     this.suspended = true;
   }
 

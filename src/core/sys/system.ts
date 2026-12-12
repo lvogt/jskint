@@ -303,7 +303,7 @@ export const systemSysFuncs: SysGroup = (env) => {
       cpu.setRegU32(REG_15, host.ticks());
     },
     [SYS_SLEEP]: () => {
-      if (host.sleep(cpu.getRegU32(REG_15))) cpu.suspend();
+      if (host.sleep(cpu.getRegU32(REG_15), cpu.canSuspend)) cpu.suspend();
     },
     [SYS_SETCURSOR]: () => {
       host.setCursor(cpu.getRegU16(REG_39));

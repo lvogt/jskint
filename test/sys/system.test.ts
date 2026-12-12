@@ -95,7 +95,7 @@ describe("time", () => {
     expect(env.cpu.suspended).toBe(false);
     const sleep = vi.spyOn(env.host, "sleep").mockReturnValue(true);
     env.call(SYS_SLEEP);
-    expect(sleep).toHaveBeenCalledWith(250);
+    expect(sleep).toHaveBeenCalledWith(250, true);
     expect(env.cpu.suspended).toBe(true);
   });
 });

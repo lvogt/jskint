@@ -24,13 +24,14 @@ import {
   REG_95,
   SYS_LOADKE,
   SYS_MSGKE,
+  SYS_SLEEP,
   SYS_UNLOADKE,
 } from "../../src/core/constants.ts";
 import { KELoadError, loadKE } from "../../src/core/ke.ts";
-import { keMsg } from "../../src/core/ke-msg.ts";
+import { keMsg, ProgramExit } from "../../src/core/ke-msg.ts";
 import { HandleFault } from "../../src/core/sys/args.ts";
 import { createTestEnv, type TestEnv } from "./env.ts";
-import { HALT, keImage, ldiB, ldiD, ldiW, NOP, SM, sysFunc } from "./ke-image.ts";
+import { HALT, keImage, ldiB, ldiD, ldiW, NOP, SM, sysFunc, TERM } from "./ke-image.ts";
 
 /** SUB.KE: BEGIN_STARTUP sets R20, KEY_DOWN sets R39 = R15's arg, SHUT_DOWN sets R20 again. */
 const SUB = keImage({
@@ -195,7 +196,17 @@ describe("SYS_UNLOADKE", () => {
     }).toThrow(HandleFault);
   });
 
-  it("refuses to unload the main .KE or the caller", () => {
+  it("refuses to unload the .KE that is handling the message", () => {
+    const self = keImage({ handlers: { [KHDR_KEY_DOWN]: [...sysFunc(SYS_UNLOADKE), HALT] } });
+    const env = setup({ "SUB.KE": self.file });
+    env.cpu.setRegU32(REG_12, load(env)); // SUB gets its own handle in R12
+    env.cpu.setRegU16(REG_32, KHDR_KEY_DOWN);
+    expect(() => {
+      env.call(SYS_MSGKE);
+    }).toThrow(HandleFault);
+  });
+
+  it("refuses to unload the main .KE", () => {
     const env = setup();
     load(env);
     env.cpu.setRegU32(REG_12, env.cpu.getRegU32(REG_11));
@@ -207,7 +218,7 @@ describe("SYS_UNLOADKE", () => {
 
 describe(".KE messages run nested (C: global PC)", () => {
   /** MAIN.KE: BEGIN_STARTUP loads SUB, KEY_DOWN unloads the .KE in R12. */
-  function program() {
+  function program(sub: Uint8Array = SUB.file) {
     const build = (nameOffset: number) =>
       keImage({
         handlers: {
@@ -224,7 +235,7 @@ describe(".KE messages run nested (C: global PC)", () => {
         data: new TextEncoder().encode("SUB\0"),
       });
     const image = build(build(0).dataOffset);
-    const env = setup();
+    const env = setup({ "SUB.KE": sub });
     const bases = trackMaps(env);
     const main = loadKE(image.file, "MAIN.KE");
     main.base = env.cpu.space.map(main.mem);
@@ -257,5 +268,30 @@ describe(".KE messages run nested (C: global PC)", () => {
       env.call(SYS_MSGKE);
     }).toThrow(HandleFault);
     expect(isMapped(env, sub)).toBe(false);
+  });
+
+  it("does not suspend in a nested run: SLEEP goes on at once, as after C's blocking wait", () => {
+    const sleeper = keImage({
+      handlers: { [KHDR_BEGIN_STARTUP]: [...sysFunc(SYS_SLEEP), ...ldiD(REG_20, 0x51ee), HALT] },
+    });
+    const { env, main } = program(sleeper.file);
+    const calls: boolean[] = [];
+    env.host.sleep = (_ms, canSuspend) => {
+      calls.push(canSuspend);
+      return canSuspend;
+    };
+    expect(keMsg(env.cpu, main, KHDR_BEGIN_STARTUP, 0, 0, 0)).not.toBeNull();
+    expect(calls).toEqual([false]);
+    expect(env.cpu.getRegU32(REG_20)).toBe(0x51ee); // SUB finished its handler
+    expect(env.cpu.suspended).toBe(false);
+  });
+
+  it("kills the program when MAIN executes the TERM that ends SUB's SHUT_DOWN", () => {
+    const terminator = keImage({ handlers: { [KHDR_SHUT_DOWN]: [TERM] } });
+    const { env, main } = program(terminator.file);
+    keMsg(env.cpu, main, KHDR_BEGIN_STARTUP, 0, 0, 0);
+    // C: SUB's TERM alone halts (not the main .KE); MAIN then executes it again and kills
+    expect(() => keMsg(env.cpu, main, KHDR_KEY_DOWN, 0, 0, 0)).toThrow(ProgramExit);
+    expect(env.cpu.killPgm).toBe(3);
   });
 });

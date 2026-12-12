@@ -53,19 +53,24 @@ export interface Host {
    * KSleep: C busy-waits `ms` milliseconds; messages arriving meanwhile are dropped (InSleep
    * gates AddMsg). Returns true if the caller must suspend the CPU (`cpu.suspend()`) and the
    * host resumes the program after the time is up, false if the time has already passed
-   * (e.g. a test clock was advanced).
+   * (e.g. a test clock was advanced). `canSuspend` false (`cpu.canSuspend`: a SysFunc of a
+   * .KE run by a message from another .KE) forbids the suspension: the host must return
+   * false and the program goes on at once.
    */
-  sleep(ms: number): boolean;
+  sleep(ms: number, canSuspend: boolean): boolean;
 
   // ---- Window and display -------------------------------------------------------------------
 
   /**
    * FlushScreen (UpdateWindow): show the invalidated parts of the screen bitmap now. Returns
-   * true if the caller must suspend the CPU so the platform can present (like `sleep`).
+   * true if the caller must suspend the CPU so the platform can present; `canSuspend` as for
+   * `sleep` (false: return false, present later).
    */
-  flushScreen(): boolean;
+  flushScreen(canSuspend: boolean): boolean;
 
-  /** KSetCursor: 0 = arrow, 1 = wait, 2 = hotlink (C: IDC_UPARROW). */
+  /**
+   * KSetCursor: 1 = wait, 2 = hotlink (C: IDC_UPARROW), any other value (normally 0) = arrow.
+   */
   setCursor(type: number): void;
 
   /** KSetTitle: the window title (C: mbstowcs in the "C" locale, i.e. Latin-1). */
@@ -158,12 +163,13 @@ export class NullHost implements Host {
     return { ...this.now };
   }
 
-  sleep(ms: number): boolean {
+  /** The time passes at once: never suspends. */
+  sleep(ms: number, _canSuspend: boolean): boolean {
     this.time += ms;
     return false;
   }
 
-  flushScreen(): boolean {
+  flushScreen(_canSuspend: boolean): boolean {
     return false;
   }
 
