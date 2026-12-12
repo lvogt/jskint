@@ -3,6 +3,7 @@
 import type { Bitmap } from "./bitmap.ts";
 import type { Fonts } from "./font.ts";
 import { BitmapRegistry } from "./registry.ts";
+import type { SysFonts } from "./sysfont.ts";
 
 export class GfxError extends Error {}
 
@@ -21,6 +22,8 @@ export class Gfx {
   kBuf: Bitmap | null = null;
   /** Every live bitmap and the handles K code holds (CreateBMB / DeleteBMB, see registry.ts). */
   readonly bitmaps = new BitmapRegistry();
+  /** The system font state (InitSysFonts ... FreeSysFonts), see sysfont.ts. */
+  sysFonts: SysFonts | null = null;
   /** SYS_ALPHABLEND: AlphaBlendD (WORD); 0 disables blending. AlphaBlendS = 255 - D. */
   alphaBlendD = 0;
   alphaBlendS = 255;
