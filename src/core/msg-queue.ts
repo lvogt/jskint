@@ -22,15 +22,6 @@ export interface KMessage {
 /** MAXMSGS: ring entries. One stays free, so at most MAXMSGS - 1 messages are queued. */
 export const MAXMSGS = 1024;
 
-/**
- * KeyMsg() walked past the end of the ring: its scan index is not wrapped (`++p`), so with a
- * queue that wraps around the end of KINTmsgs and an entry it keeps at index 1023, C reads
- * beyond the buffer until it crashes. Thrown instead (see PORTING.md, "C crashes").
- */
-export class QueueFault extends RangeError {
-  override name = "QueueFault";
-}
-
 /** The result of KeyMsg(). */
 export interface KeyMsgResult {
   /** KeyMsg's return value: a KHDR_KEY_DOWN / KHDR_KEY_UP message was found (and removed). */
@@ -42,11 +33,26 @@ export interface KeyMsgResult {
   message: KMessage | null;
 }
 
+/**
+ * Deviations from C, both reported through `warn`:
+ * - A message that arrives while the ring is full is lost, as in C (AddMsg steps
+ *   `KINTmsgadd` back), and a warning says so (once until the queue has room again).
+ * - KeyMsg() does not wrap its scan index (`++p`): with a queue that wraps around the end of
+ *   KINTmsgs and an entry it keeps at index 1023, C reads beyond the buffer until it crashes.
+ *   Here the scan wraps like every other ring walk, with a warning (once per queue).
+ */
 export class MessageQueue {
   /** Four DWORDs per entry: cmd, arg1, arg2, arg3. */
   private readonly msgs = new Uint32Array(MAXMSGS * 4);
   private add = 0;
   private rem = 0;
+  private readonly warn: (message: string) => void;
+  private full = false;
+  private overran = false;
+
+  constructor(warn: (message: string) => void = () => undefined) {
+    this.warn = warn;
+  }
 
   /** Number of queued messages. */
   get length(): number {
@@ -55,7 +61,8 @@ export class MessageQueue {
 
   /**
    * The queueing part of AddMsg(): stores the message. When the ring is full the message is
-   * lost: C writes it into the free entry and steps `KINTmsgadd` back onto that entry.
+   * lost (with a warning): C writes it into the free entry and steps `KINTmsgadd` back onto
+   * that entry.
    */
   push(cmd: number, arg1: number, arg2: number, arg3: number): void {
     const i = this.add * 4;
@@ -66,7 +73,11 @@ export class MessageQueue {
     if (++this.add >= MAXMSGS) this.add = 0;
     if (this.add === this.rem) {
       if (--this.add < 0) this.add = MAXMSGS - 1;
-    }
+      if (!this.full) {
+        this.full = true;
+        this.warn(`Message queue full (${MAXMSGS - 1} messages): new messages are lost`);
+      }
+    } else this.full = false;
   }
 
   /** The dequeueing part of SendNextMsg(): the oldest message, or null if there is none. */
@@ -98,32 +109,36 @@ export class MessageQueue {
     // first trash all messages we want trashed
     let p = this.rem;
     while (p !== this.add) {
-      message = this.read(p);
+      message = this.entry(p);
       if (
         message.cmd === KHDR_POINTER_MOVE ||
         message.cmd === KHDR_TIMER ||
         message.cmd === KHDR_IDLE
       ) {
         this.remove(p);
-      } else p++;
+      } else p = this.next(p);
     }
     // now find the first KEY message
     p = this.rem;
     while (p !== this.add) {
-      message = this.read(p);
+      message = this.entry(p);
       if (message.cmd === KHDR_KEY_DOWN || message.cmd === KHDR_KEY_UP) {
         this.remove(p);
         return { found: true, message };
       }
-      p++;
+      p = this.next(p);
     }
     return { found: false, message };
   }
 
-  /** An entry KeyMsg's unwrapped index `p` points to. */
-  private read(p: number): KMessage {
-    if (p >= MAXMSGS) throw new QueueFault("KeyMsg read beyond the message queue (C: crash)");
-    return this.entry(p);
+  /** KeyMsg's scan index after `p`, wrapped (C: `++p`, which runs off the ring). */
+  private next(p: number): number {
+    if (p + 1 < MAXMSGS) return p + 1;
+    if (!this.overran) {
+      this.overran = true;
+      this.warn("KeyMsg scanned past the end of the message queue (KINT 5.0 crashes here)");
+    }
+    return 0;
   }
 
   private entry(p: number): KMessage {

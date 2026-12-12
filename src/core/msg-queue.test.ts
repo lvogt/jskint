@@ -9,7 +9,7 @@ import {
   KHDR_POINTER_MOVE,
   KHDR_TIMER,
 } from "./constants.ts";
-import { type KMessage, MAXMSGS, MessageQueue, QueueFault } from "./msg-queue.ts";
+import { type KMessage, MAXMSGS, MessageQueue } from "./msg-queue.ts";
 
 const msg = (cmd: number, arg1 = 0): KMessage => ({ cmd, arg1, arg2: 0, arg3: 0 });
 const push = (q: MessageQueue, m: KMessage): void => {
@@ -92,12 +92,30 @@ describe("MessageQueue.keyMsg (KeyMsg)", () => {
     expect(q.toArray()).toEqual([msg(KHDR_CHAR, 6)]);
   });
 
-  it("faults where C's unwrapped index runs off the ring", () => {
-    const q = new MessageQueue();
+  it("wraps (with a warning, once) where C's unwrapped index runs off the ring", () => {
+    const warnings: string[] = [];
+    const q = new MessageQueue((m) => warnings.push(m));
     advance(q, MAXMSGS - 1);
     push(q, msg(KHDR_CHAR)); // index 1023, kept
-    push(q, msg(KHDR_KEY_DOWN)); // index 0
-    expect(() => q.keyMsg()).toThrow(QueueFault);
+    push(q, msg(KHDR_KEY_DOWN, 1)); // index 0
+    push(q, msg(KHDR_KEY_UP, 2)); // index 1
+    expect(q.keyMsg()).toEqual({ found: true, message: msg(KHDR_KEY_DOWN, 1) });
+    expect(q.keyMsg()).toEqual({ found: true, message: msg(KHDR_KEY_UP, 2) });
+    expect(q.toArray()).toEqual([msg(KHDR_CHAR)]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/KeyMsg/);
+  });
+
+  it("warns once when a full queue loses messages", () => {
+    const warnings: string[] = [];
+    const q = new MessageQueue((m) => warnings.push(m));
+    for (let i = 0; i < MAXMSGS + 5; i++) push(q, msg(KHDR_CHAR, i));
+    expect(q.length).toBe(MAXMSGS - 1);
+    expect(warnings).toHaveLength(1);
+    q.shift();
+    push(q, msg(KHDR_CHAR)); // fills the ring again: nothing lost
+    push(q, msg(KHDR_CHAR)); // lost: a new episode
+    expect(warnings).toHaveLength(2);
   });
 
   it("matches a plain list model", () => {
@@ -111,7 +129,6 @@ describe("MessageQueue.keyMsg (KeyMsg)", () => {
       fc.property(fc.nat(MAXMSGS - 1), fc.array(op, { maxLength: 60 }), (start, ops) => {
         const q = new MessageQueue();
         advance(q, start);
-        let rem = start;
         let model: KMessage[] = [];
         let n = 0;
         for (const o of ops) {
@@ -121,15 +138,10 @@ describe("MessageQueue.keyMsg (KeyMsg)", () => {
             model.push(m);
           } else if (o.op === "shift") {
             const expected = model.shift() ?? null;
-            if (expected) rem = (rem + 1) % MAXMSGS;
             expect(q.shift()).toEqual(expected);
           } else {
             const trash = [KHDR_POINTER_MOVE, KHDR_TIMER, KHDR_IDLE];
             const kept = model.filter((m) => !trash.includes(m.cmd));
-            if (kept.length > 0 && rem + kept.length >= MAXMSGS) {
-              expect(() => q.keyMsg()).toThrow(QueueFault);
-              return;
-            }
             const i = kept.findIndex((m) => m.cmd === KHDR_KEY_DOWN || m.cmd === KHDR_KEY_UP);
             const r = q.keyMsg();
             expect(r.found).toBe(i >= 0);

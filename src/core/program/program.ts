@@ -209,7 +209,7 @@ export class Program {
   readonly gfx = new Gfx();
   readonly files: KFiles;
   /** KINTmsgs */
-  readonly messages = new MessageQueue();
+  readonly messages: MessageQueue;
   readonly env: SysEnv;
   /** mainKE, once loaded. */
   mainKE: KE | null = null;
@@ -250,6 +250,7 @@ export class Program {
     this.platform = options.platform;
     this.now = options.now ?? Date.now;
     this.keName = options.keName ?? "main.ke";
+    this.messages = new MessageQueue(options.warn);
     this.cpu = new KCPU(new AddressSpace());
     this.gfx.onInvalidate = (left, top, right, bottom) => {
       if (left < right && top < bottom)

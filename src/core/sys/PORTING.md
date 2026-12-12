@@ -69,9 +69,10 @@ SYS_ALLOCMEM are blocks mapped in `cpu.space` (their address is the "handle").
 
 **C crashes.** Where the original would crash or write foreign memory, throw instead of
 guessing (policy since step 6): `MemoryFault` (via the AddressSpace accessors),
-`RegisterFault`, `HandleFault`, or the existing `GfxError` / `DivideFault` / `QueueFault`. Check ranges
+`RegisterFault`, `HandleFault`, or the existing `GfxError` / `DivideFault`. Check ranges
 before writing (`space.at` / `space.bytes`), so a fault leaves memory unchanged. Do not
-throw for things C handles gracefully (a missing file: Kopen returns -1).
+throw for things C handles gracefully (a missing file: Kopen returns -1). Exception (user
+decision): KeyMsg's scan running off the message ring wraps with a warning instead of faulting.
 
 **Platform.** What main.c does through Windows goes through `env.host` (see the comments in
 `host.ts` for each method). Files go through `env.files` (KFiles, the port of main.c's file
