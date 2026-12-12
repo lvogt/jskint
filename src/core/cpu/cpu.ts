@@ -60,13 +60,17 @@ export class KCPU {
 
     const space = this.space;
     const regs = this.regs;
+    // Instruction fetch straight from the .KE block (the PC is nearly always inside it).
+    const code = ke.mem.view;
+    const codeLimit = ke.mem.size - 2;
     for (;;) {
       if (this.steps >= maxSteps) {
         this.stepLimitHit = true;
         break;
       }
       this.steps++;
-      const opcode = space.getU16(this.pc);
+      const o = this.pc - this.kode;
+      const opcode = o >>> 0 <= codeLimit ? code.getUint16(o, true) : space.getU16(this.pc);
       this.pc += 2;
       (dispatch[opcode >>> 8] ?? nop)(this, opcode);
       if (this.halted) break;

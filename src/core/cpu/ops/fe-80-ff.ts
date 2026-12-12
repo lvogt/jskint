@@ -82,7 +82,7 @@ const DS_TOP = 184;
 function shift(cpu: KCPU, lo: number, hi: number, size: 4 | 8, delta: number): boolean {
   const o = cpu.space.locate(cpu.k(lo), hi + size - lo);
   if (o < 0) return false;
-  const v = cpu.space.lastView;
+  const v = cpu.space.view;
   const step = size === 8 ? 4 : size; // doubles are copied as two DWORDs
   if (delta > 0) {
     // pop: dst = a, src = a - delta*size, for a from hi down to lo + delta*size
