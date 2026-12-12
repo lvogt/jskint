@@ -56,9 +56,56 @@ export class Fonts {
   }
 }
 
+/** Number of glyph table entries per font (characters 32-127 and 160-255). */
+const GLYPHS = 192;
+
+/** Bytes of pixel data per glyph line, chunked like TextBMB reads them. */
+function glyphLineBytes(columns: number): number {
+  let bytes = 0;
+  let c = columns;
+  while (c > 24) {
+    c -= Math.min(32, c);
+    bytes += 4;
+  }
+  while (c > 8) {
+    c -= Math.min(16, c);
+    bytes += 2;
+  }
+  return c ? bytes + 1 : bytes;
+}
+
+/**
+ * Checks that a `fonts` file is complete: the font table, every font header and glyph table,
+ * and every glyph's pixel data lie inside the file. Returns a description of the first
+ * problem, or null if the file is usable. (The C code trusts the file and would read
+ * garbage; here a broken file is rejected when it is loaded.)
+ */
+export function checkFonts(data: Uint8Array): string | null {
+  const f = new Fonts(data);
+  if (data.length < 2) return "file too short";
+  if (f.numFonts === 0) return "no fonts";
+  if (2 + 4 * f.numFonts > data.length) return `font table of ${f.numFonts} fonts is truncated`;
+  for (let i = 0; i < f.numFonts; i++) {
+    const font = f.fontOffset(i);
+    if (font + 6 + 4 * GLYPHS > data.length) return `font ${i} header is outside the file`;
+    for (let c = 0; c < GLYPHS; c++) {
+      const glyph = f.glyphOffset(i, c);
+      if (glyph + 4 > data.length) return `font ${i} glyph ${c} is outside the file`;
+      const end = glyph + 4 + f.u8(glyph + 2) * glyphLineBytes(f.u8(glyph));
+      if (end > data.length) return `font ${i} glyph ${c} pixel data is truncated`;
+    }
+  }
+  return null;
+}
+
+export class FontsError extends Error {
+  override name = "FontsError";
+}
+
 /**
  * The font part of SysStartup: loads the `fonts` file from the game folder. The C code shows
  * "FONTS file missing" and exits when it is absent; here null is returned in that case.
+ * Throws a FontsError if the file is unreadable or fails `checkFonts`.
  */
 export function loadFonts(files: KFiles): Fonts | null {
   const hFile = files.open("fonts", O_RDBIN, DIR_GAME);
@@ -68,7 +115,10 @@ export function loadFonts(files: KFiles): Fonts | null {
   const data = new Uint8Array(fileSize);
   const bytesRead = files.read(hFile, data);
   files.close(hFile);
-  return bytesRead === fileSize ? new Fonts(data) : null;
+  if (bytesRead !== fileSize) throw new FontsError("FONTS file could not be read");
+  const problem = checkFonts(data);
+  if (problem) throw new FontsError(`FONTS file is damaged: ${problem}`);
+  return new Fonts(data);
 }
 
 /** Maps a character to its glyph table index (0-191), as TextSizeBMB / TextBMB do. */
