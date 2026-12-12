@@ -1,7 +1,7 @@
 // Port of LoadBMB, SaveBMB and CreateMaskBMB (pmach.c): Windows .BMP files through KFiles.
 import { DIR_GAME, O_RDBIN, O_WRBINNEW } from "../constants.ts";
 import type { KFiles } from "../vfs/kfiles.ts";
-import { Bitmap } from "./bitmap.ts";
+import { type Bitmap, createBitmap } from "./bitmap.ts";
 
 const BITMAPFILEHEADER_SIZE = 14;
 const BITMAPINFOHEADER_SIZE = 40;
@@ -27,7 +27,8 @@ function readExact(files: KFiles, fd: number, n: number): Uint8Array | null {
  * appended and the load retried. Returns null on any failure.
  *
  * Differences from the C code, which would crash or read garbage: a height of 0 or less
- * fails; palette indices beyond the palette and short pixel data read as 0.
+ * fails; palette indices beyond the palette and short pixel data read as 0; a width whose
+ * `linelen` does not fit a WORD fails (see `createBitmap`).
  */
 export function loadBMB(
   files: KFiles,
@@ -76,7 +77,11 @@ export function loadBMB(
     return null;
   }
 
-  const pX = new Bitmap(w, h);
+  const pX = createBitmap(w, h);
+  if (pX === null) {
+    files.close(hFile);
+    return null;
+  }
   let tran: boolean;
   if (transX1 >= 0 && transX1 < pX.physW && transY1 >= 0 && transY1 < pX.physH) {
     pX.and = new Uint8Array(pX.physW * pX.physH);

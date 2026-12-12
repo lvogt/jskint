@@ -1,16 +1,9 @@
 // The bitmap list of main.c (CreateBMB / DeleteBMB, the `pbFirst` chain) plus the handle table
 // the K program sees: in C a "bitmap handle" is the PBMB pointer itself.
-import { Bitmap } from "./bitmap.ts";
+import { type Bitmap, createBitmap } from "./bitmap.ts";
 
 /** A bitmap handle as held by K code (a DWORD). 0 is the NULL handle: failure, or the screen. */
 export type BitmapHandle = number;
-
-/**
- * Largest bitmap CreateBMB attempts, in bytes (the 32 bit original cannot malloc more).
- * `linelen` is a WORD in the C structure, so a bitmap wider than 21845 pixels cannot exist.
- */
-const MAX_BITMAP_BYTES = 0x7fffffff;
-const MAX_LINELEN = 0xffff;
 
 /**
  * Port of CreateBMB() / DeleteBMB() and the `pbFirst` doubly linked list of all bitmaps.
@@ -22,8 +15,8 @@ const MAX_LINELEN = 0xffff;
  * - `sysBM = TRUE` (a Windows DIB section for the screen and GDI work bitmaps) gives an
  *   ordinary framebuffer-backed {@link Bitmap}: there is no GDI. The flag is only remembered
  *   (`isSystem`).
- * - Where C `malloc` fails, or the size does not fit the structure (see below), `create`
- *   returns 0 / null.
+ * - Where C `malloc` fails, or the size does not fit the structure (see `createBitmap`),
+ *   `create` returns 0 / null.
  */
 export class BitmapRegistry {
   /** Insertion ordered: oldest first. */
@@ -40,23 +33,10 @@ export class BitmapRegistry {
   /**
    * Port of CreateBMB(w, h, sysBM): creates a zero-filled bitmap, links it at the front of
    * the list and returns it, or null on failure. `w` and `h` are truncated to 16 bits (WORD).
-   *
-   * Deviation: C stores `linelen` in a WORD, so for w > 21845 it wraps and the pixel
-   * block is smaller than the bitmap (memory corruption); here creation fails instead.
    */
   create(w: number, h: number, sysBM = false): Bitmap | null {
-    w &= 0xffff;
-    h &= 0xffff;
-    const linelen = 4 * Math.trunc((3 * w + 3) / 4);
-    if (linelen > MAX_LINELEN || linelen * h > MAX_BITMAP_BYTES) return null;
-    let bm: Bitmap;
-    try {
-      bm = new Bitmap(w, h);
-    } catch (e) {
-      if (e instanceof RangeError) return null; // out of memory
-      throw e;
-    }
-    this.add(bm, sysBM);
+    const bm = createBitmap(w, h);
+    if (bm) this.add(bm, sysBM);
     return bm;
   }
 

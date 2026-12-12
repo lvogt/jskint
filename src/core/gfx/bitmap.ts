@@ -11,6 +11,32 @@ export const BMO_F90 = 5;
 export const BMO_F180 = 6;
 export const BMO_F270 = 7;
 
+/** Largest pixel block CreateBMB attempts, in bytes (the 32 bit original cannot malloc more). */
+const MAX_BITMAP_BYTES = 0x7fffffff;
+/** `linelen` is a WORD in the C structure. */
+const MAX_LINELEN = 0xffff;
+
+/**
+ * The allocation part of CreateBMB(w, h, sysBM): a new zero-filled bitmap of (WORD) w x
+ * (WORD) h, or null where the original fails (more than 2 GiB, or out of memory). Use this
+ * (or `BitmapRegistry.create`) wherever C calls CreateBMB, rather than `new Bitmap`.
+ *
+ * Deviation: C stores `linelen` in a WORD, so from w = 21845 on it wraps and the pixel block
+ * is smaller than the bitmap (memory corruption); here creation fails instead.
+ */
+export function createBitmap(w: number, h: number): Bitmap | null {
+  w &= 0xffff;
+  h &= 0xffff;
+  const linelen = 4 * Math.trunc((3 * w + 3) / 4);
+  if (linelen > MAX_LINELEN || linelen * h > MAX_BITMAP_BYTES) return null;
+  try {
+    return new Bitmap(w, h);
+  } catch (e) {
+    if (e instanceof RangeError) return null; // out of memory
+    throw e;
+  }
+}
+
 /**
  * A KINT bitmap. `bits` holds 24-bit pixels in B, G, R byte order (the DIB layout), `linelen`
  * bytes per row (a multiple of 4), `physW` x `physH` pixels in memory order. The logical
@@ -34,7 +60,10 @@ export class Bitmap {
   clipY1 = 0;
   clipY2: number;
 
-  /** Port of CreateBMB(w, h, FALSE) (new bitmaps are zero filled; malloc is not). */
+  /**
+   * A zero-filled (w & 0xffff) x (h & 0xffff) bitmap (malloc is not zero-filled), without
+   * CreateBMB's size limits: for KINT's own bitmaps use {@link createBitmap}.
+   */
   constructor(w: number, h: number) {
     w &= 0xffff;
     h &= 0xffff;

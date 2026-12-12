@@ -2,7 +2,7 @@
 // itself is not ported; it is injected as a `JpegDecoder` (see README, "JPEG").
 import { DIR_LOSSY, O_RDBIN, SEEK_END, SEEK_SET } from "../constants.ts";
 import type { KFiles } from "../vfs/kfiles.ts";
-import { Bitmap } from "./bitmap.ts";
+import { type Bitmap, createBitmap } from "./bitmap.ts";
 import type { BitmapRegistry } from "./registry.ts";
 
 /** A decoded image: 8 bit samples, rows top to bottom, no row padding. */
@@ -66,7 +66,7 @@ export function loadJPEG(
   if (!(width > 0 && width <= 0xffff && height > 0 && height <= 0xffff)) return null;
   if (data.length < width * height * channels) return null;
 
-  const bm = registry ? registry.create(width, height, false) : new Bitmap(width, height);
+  const bm = registry ? registry.create(width, height) : createBitmap(width, height);
   if (bm === null) return null;
   const { bits, linelen } = bm;
   for (let y = 0; y < height; y++) {

@@ -2,7 +2,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { Bitmap } from "../../src/core/gfx/bitmap.ts";
+import { Bitmap, createBitmap } from "../../src/core/gfx/bitmap.ts";
 import { Gfx } from "../../src/core/gfx/gfx.ts";
 import { BitmapRegistry } from "../../src/core/gfx/registry.ts";
 import { createRefGfx } from "../reference/ref-gfx.ts";
@@ -44,6 +44,14 @@ describe.skipIf(!r)("CreateBMB vs. reference", () => {
       ),
       { numRuns: 300 },
     );
+  });
+});
+
+describe("createBitmap", () => {
+  it("fails where linelen would not fit a WORD", () => {
+    expect(createBitmap(21844, 1)?.linelen).toBe(65532);
+    expect(createBitmap(21845, 1)).toBeNull();
+    expect(createBitmap(0x10000 + 3, 2)?.physW).toBe(3); // WORD arguments
   });
 });
 
