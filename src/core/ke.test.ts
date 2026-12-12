@@ -45,6 +45,17 @@ describe("loadKE", () => {
     expect(() => loadKE(truncated, "x")).toThrow("Error reading .KE file");
   });
 
+  it("fails like a failed malloc when the memory sizes are too large or wrap", () => {
+    for (const [zeroSize, stackSize] of [
+      [0x7fffffff, 0], // > 2 GB in all
+      [0xffffffff, 0xffffffff], // wraps as a DWORD sum in C
+    ]) {
+      expect(() => loadKE(makeKE({ zeroSize, stackSize }), "x")).toThrow(
+        new KELoadError("Error allocating .KE memory"),
+      );
+    }
+  });
+
   it("rejects files needing a newer interpreter", () => {
     expect(() => loadKE(makeKE({ major: 5, minor: 1 }), "x")).toThrow(/newer/);
   });

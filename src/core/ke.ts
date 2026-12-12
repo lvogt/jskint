@@ -62,6 +62,9 @@ export function requiresNewerInterpreter(major: number, minor: number): boolean 
   );
 }
 
+/** Largest .KE memory block (code + zero data + stack) a load attempts, like a 32-bit malloc. */
+const MAX_KE_MEMORY = 0x7fffffff;
+
 /** Parses a .KE file image (port of LoadKEFile). Throws KELoadError on invalid input. */
 export function loadKE(file: Uint8Array, name: string): KE {
   if (file.length < HEADER_SIZE) {
@@ -86,8 +89,18 @@ export function loadKE(file: Uint8Array, name: string): KE {
     throw new KELoadError("Error reading .KE file");
   }
 
-  // Zero data and stack are zero-initialized by the Uint8Array.
-  const mem = new KMemory(codeSize + zeroSize + stackSize);
+  // C sums the sizes as DWORDs: a sum past 4 GB wraps to a small malloc that the read then
+  // overruns; a large one fails the malloc. Both fail here like the failed malloc.
+  const memlen = codeSize + zeroSize + stackSize;
+  let mem: KMemory;
+  try {
+    if (memlen > MAX_KE_MEMORY) throw new RangeError("too large");
+    // Zero data and stack are zero-initialized by the Uint8Array.
+    mem = new KMemory(memlen);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw new KELoadError("Error allocating .KE memory");
+  }
   mem.bytes.set(file.subarray(0, codeSize));
 
   return new KE({ name, mem, reqMajor, reqMinor, codeSize, stackBase: codeSize + zeroSize });
