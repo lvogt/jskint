@@ -17,9 +17,12 @@
  * - Sub 10, 20-23: see `msvcrt.ts` (unverified).
  * - Sub 90: C stores the four DWORDs of whatever message KeyMsg looked at last, also when it
  *   returns FALSE (stale or uninitialized stack values); here they are 0 then.
- * - SYS_PLAYSOUND from K memory: C passes only the pointer to sndPlaySound (the WAV size
- *   comes from its RIFF header); here R14 bytes are copied. A missing sound or music file
- *   does nothing (sndPlaySound with SND_NODEFAULT and PlayMidi fail silently).
+ * - SYS_PLAYSOUND from K memory: C passes only the pointer to sndPlaySound, which takes the
+ *   WAV's size from its RIFF header (R14, "length" since KINT 4.8, is ignored); here the
+ *   8 + chunk-size bytes are copied (MemoryFault if they leave the block), and memory that
+ *   does not start with "RIFF" plays nothing (unverified: sndPlaySound fails silently on it).
+ *   A missing sound or music file does nothing (sndPlaySound with SND_NODEFAULT and
+ *   PlayMidi fail silently).
  * - SYS_STARTTIMER while a timer runs does nothing (as C); the state is kept here.
  * - The INI file functions leak the file handle of an INI file shorter than 10 bytes (C does
  *   too); see `ini.ts` for the faults raised where C would read or write outside its buffer.
@@ -69,6 +72,9 @@ import { HandleFault, memblkPtr, RegisterFault } from "./args.ts";
 import type { SysGroup } from "./env.ts";
 import { IniBuffer } from "./ini.ts";
 import { formatFixed16, mathBits } from "./msvcrt.ts";
+
+/** "RIFF" as a little-endian DWORD: the start of a .WAV file. */
+const RIFF = 0x46464952;
 
 /** The JSKINT version the OS text (SYS_GETSYSTEMDATA 2) names. */
 export const JSKINT_VERSION = "0.1";
@@ -321,9 +327,12 @@ export const systemSysFuncs: SysGroup = (env) => {
         );
         if (wav) host.playSound(wav, false);
       } else {
-        // KPlaySoundMem: a RAM copy of the .WAV, R14 bytes; R96 = don't stop a playing sound
+        // KPlaySoundMem: a RAM copy of the .WAV (its size from the RIFF header, C ignores
+        // R14); R96 = don't stop a playing sound
         const p = memblkAt(sel - 3, REG_15);
-        host.playSound(space.getBytes(p, cpu.getRegU32(REG_14)), cpu.getRegU8(REG_96) !== 0);
+        const riff = space.getU32(p) === RIFF;
+        const size = space.getU32((p + 4) >>> 0);
+        if (riff) host.playSound(space.getBytes(p, 8 + size), cpu.getRegU8(REG_96) !== 0);
       }
     },
     [SYS_PLAYMUSIC]: () => {

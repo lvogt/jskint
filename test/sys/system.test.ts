@@ -2,7 +2,14 @@
 // NullHost (the pure parts are compared against the original in system-ini.test.ts).
 import { describe, expect, it, vi } from "vitest";
 
+import { MemoryFault } from "../../src/core/address-space.ts";
 import {
+  KHDR_CHAR,
+  KHDR_IDLE,
+  KHDR_KEY_DOWN,
+  KHDR_KEY_UP,
+  KHDR_POINTER_MOVE,
+  KHDR_TIMER,
   REG_1,
   REG_13,
   REG_14,
@@ -163,18 +170,27 @@ describe("sound and music", () => {
     expect(play).toHaveBeenCalledTimes(1);
   });
 
-  it("SYS_PLAYSOUND with R95 >= 3 copies R14 bytes of memblk[R95-3]", () => {
+  it("SYS_PLAYSOUND with R95 >= 3 plays the RIFF chunk at memblk[R95-3] (R14 ignored)", () => {
     const env = createTestEnv();
     const play = vi.spyOn(env.host, "playSound");
-    env.cpu.space.setBytes(env.ke.base + 0x60, wav);
+    // "RIFF", chunk size 4, "WAVE", then bytes that are not part of the sound
+    const riff = Uint8Array.of(0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x41, 0x56, 0x45);
+    env.cpu.space.setBytes(env.ke.base + 0x60, Uint8Array.of(...riff, 9, 9));
     env.cpu.setRegU8(REG_95, 3);
     env.cpu.setRegU8(REG_96, 1);
     env.cpu.setRegU32(REG_15, 0x60);
-    env.cpu.setRegU32(REG_14, wav.length);
+    env.cpu.setRegU32(REG_14, 0xffffffff); // C passes it on, sndPlaySound never uses it
     env.call(SYS_PLAYSOUND);
-    expect(play).toHaveBeenCalledWith(wav, true);
+    expect(play).toHaveBeenCalledWith(riff, true);
     env.cpu.space.setU8(env.ke.base + 0x60, 0); // the host's copy does not change with K memory
-    expect((play.mock.calls[0] as unknown as [Uint8Array])[0]).toEqual(wav);
+    expect((play.mock.calls[0] as unknown as [Uint8Array])[0]).toEqual(riff);
+    env.call(SYS_PLAYSOUND); // no longer "RIFF": nothing plays
+    expect(play).toHaveBeenCalledTimes(1);
+    env.cpu.space.setU8(env.ke.base + 0x60, 0x52);
+    env.cpu.space.setU32(env.ke.base + 0x64, 0x10000); // chunk beyond the block
+    expect(() => {
+      env.call(SYS_PLAYSOUND);
+    }).toThrow(MemoryFault);
   });
 
   it("SYS_PLAYMUSIC stops, then plays a file of the shared MUSIC folder", () => {
@@ -405,16 +421,41 @@ describe("SYS_GETSYSTEMDATA", () => {
     expect(a.gfx.sysFonts).toBeNull();
   });
 
-  it("90: the first key message in the four DWORDs at R0:R15", () => {
+  it("90: the first key message in the four DWORDs at R0:R15, as KeyMsg finds it", () => {
     const env = createTestEnv();
-    env.host.keyQueue.push({ cmd: 7, arg1: 8, arg2: 9, arg3: 0xffffffff });
-    sysData(env, 90, 0x200);
-    expect(env.cpu.getRegU32(REG_16)).toBe(1);
+    const msg = (cmd: number, arg1 = 0) => ({ cmd, arg1, arg2: 9, arg3: 0xffffffff });
+    env.host.keyQueue.push(
+      msg(KHDR_TIMER),
+      msg(KHDR_CHAR, 1),
+      msg(KHDR_POINTER_MOVE),
+      msg(KHDR_KEY_UP, 2),
+      msg(KHDR_IDLE),
+      msg(KHDR_KEY_DOWN, 3),
+    );
     const space = env.cpu.space;
     const at = env.ke.base + 0x200;
-    expect([0, 4, 8, 12].map((o) => space.getU32(at + o))).toEqual([7, 8, 9, 0xffffffff]);
+    const dwordsAt = (): number[] => [0, 4, 8, 12].map((o) => space.getU32(at + o));
+    sysData(env, 90, 0x200);
+    expect(env.cpu.getRegU32(REG_16)).toBe(1);
+    expect(dwordsAt()).toEqual([KHDR_KEY_UP, 2, 9, 0xffffffff]);
+    // POINTER_MOVE, TIMER and IDLE are dropped, other messages stay queued
+    expect(env.host.keyQueue).toEqual([msg(KHDR_CHAR, 1), msg(KHDR_KEY_DOWN, 3)]);
+    sysData(env, 90, 0x200);
+    expect(dwordsAt()).toEqual([KHDR_KEY_DOWN, 3, 9, 0xffffffff]);
+    // none left: R16 = 0 and (C: stale values) zeros
     sysData(env, 90, 0x200);
     expect(env.cpu.getRegU32(REG_16)).toBe(0);
+    expect(dwordsAt()).toEqual([0, 0, 0, 0]);
+    expect(env.host.keyQueue).toEqual([msg(KHDR_CHAR, 1)]);
+  });
+
+  it("90: a buffer beyond the block faults before a message is taken", () => {
+    const env = createTestEnv();
+    env.host.keyQueue.push({ cmd: KHDR_KEY_DOWN, arg1: 0, arg2: 0, arg3: 0 });
+    expect(() => {
+      sysData(env, 90, env.mems[0]?.size ?? 0);
+    }).toThrow(MemoryFault);
+    expect(env.host.keyQueue).toHaveLength(1);
   });
 
   it("an unknown sub-function does nothing; REG_13 / REG_14 stay untouched", () => {

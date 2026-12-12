@@ -6,6 +6,13 @@
  * All methods are synchronous; the K code waits for none of them. Texts are already decoded
  * (see each method for the encoding the C code used).
  */
+import {
+  KHDR_IDLE,
+  KHDR_KEY_DOWN,
+  KHDR_KEY_UP,
+  KHDR_POINTER_MOVE,
+  KHDR_TIMER,
+} from "../constants.ts";
 
 /** Local time as GetLocalTime gives it (KGetTime, SYS_TIMEREG, SYS_TIMERSTR). */
 export interface KTime {
@@ -150,6 +157,7 @@ export class NullHost implements Host {
   captured = false;
   timer = 0;
   readonly messages: string[] = [];
+  /** The queued messages (any kind) `keyMsg` looks at, oldest first. */
   readonly keyQueue: KMessage[] = [];
   music = false;
   screen = { w: 1024, h: 768 };
@@ -206,7 +214,13 @@ export class NullHost implements Host {
   }
 
   keyMsg(): KMessage | null {
-    return this.keyQueue.shift() ?? null;
+    const queue = this.keyQueue.filter(
+      (m) => m.cmd !== KHDR_POINTER_MOVE && m.cmd !== KHDR_TIMER && m.cmd !== KHDR_IDLE,
+    );
+    const i = queue.findIndex((m) => m.cmd === KHDR_KEY_DOWN || m.cmd === KHDR_KEY_UP);
+    const [found] = i < 0 ? [] : queue.splice(i, 1);
+    this.keyQueue.splice(0, this.keyQueue.length, ...queue);
+    return found ?? null;
   }
 
   playSound(): void {
