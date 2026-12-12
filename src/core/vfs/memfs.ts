@@ -16,9 +16,16 @@ export class MemFS {
   readonly #root: DirNode = newDir("", 0);
   readonly #listeners = new Set<FsListener>();
   readonly #now: () => number;
+  readonly #onListenerError: (error: unknown) => void;
 
-  constructor(options: { now?: () => number } = {}) {
+  /**
+   * `onListenerError` receives what a listener throws; the change itself and the other
+   * listeners go ahead. By default the error is rethrown from a microtask (an unhandled
+   * rejection, but after the file operation completed).
+   */
+  constructor(options: { now?: () => number; onListenerError?: (error: unknown) => void } = {}) {
     this.#now = options.now ?? unixNow;
+    this.#onListenerError = options.onListenerError ?? rethrowLater;
   }
 
   /** Current time in Unix seconds, as used for modification times. */
@@ -299,9 +306,20 @@ export class MemFS {
 
   #emit(change: FsChange): void {
     for (const listener of this.#listeners) {
-      listener(change);
+      try {
+        listener(change);
+      } catch (error) {
+        this.#onListenerError(error);
+      }
     }
   }
+}
+
+/** Reports a listener's error as an unhandled rejection (the core has no DOM/Node types). */
+function rethrowLater(error: unknown): void {
+  void Promise.resolve().then(() => {
+    throw error;
+  });
 }
 
 /**

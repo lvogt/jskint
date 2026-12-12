@@ -145,6 +145,20 @@ describe("MemFS", () => {
     expect(seen).toEqual([]);
   });
 
+  it("completes a change and tells the other listeners when one listener throws", () => {
+    const errors: unknown[] = [];
+    const fs = new MemFS({ onListenerError: (e) => errors.push(e) });
+    const seen: string[] = [];
+    fs.subscribe(() => {
+      throw new Error("broken listener");
+    });
+    fs.subscribe((c) => seen.push(c.path));
+    fs.writeFile("d/f", bytes("1"));
+    expect(text(fs.readFile("d/f"))).toBe("1");
+    expect(seen).toEqual(["d", "d/f"]);
+    expect(errors.map(String)).toEqual(["Error: broken listener", "Error: broken listener"]);
+  });
+
   it("file handles read and write at positions, growing and zero-filling", () => {
     const { fs, changes, tick } = makeFs();
     fs.writeFile("f", bytes("hello"), { mtime: 5 });
