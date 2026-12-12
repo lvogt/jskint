@@ -111,6 +111,9 @@ void KDelFolder(char *fname) { (void)fname; }
 
 /* ---- graphics and text (src/core/sys/graphics.ts): globals and stubs ---- */
 
+WORD AlphaBlendD = 0, AlphaBlendS = 255;
+DWORD LineStyle = 0xFFFFFFFF;
+
 /* ---- system (src/core/sys/system.ts): globals and stubs ---- */
 
 #include "sys-src.c"
