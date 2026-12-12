@@ -62,6 +62,50 @@ describe("ZipArchive", () => {
   });
 });
 
+describe("ZipArchive with damaged or unsupported entries", () => {
+  /** A one-entry archive and the offset of its central directory entry. */
+  async function single(compress: boolean): Promise<{ bytes: Uint8Array; cd: number }> {
+    const bytes = await writeZip([{ path: "a", data: new Uint8Array(100_000), mtime: 0 }], {
+      compress,
+    });
+    const view = new DataView(bytes.buffer);
+    let cd = bytes.length - 22;
+    while (view.getUint32(cd, true) !== 0x02014b50) cd--;
+    return { bytes, cd };
+  }
+
+  async function readFirst(bytes: Uint8Array): Promise<Uint8Array> {
+    const archive = ZipArchive.open(bytes);
+    const [entry] = archive.entries;
+    if (!entry) throw new Error("entry missing");
+    return archive.read(entry);
+  }
+
+  it("stops inflating once the output exceeds the declared size", async () => {
+    const { bytes, cd } = await single(true);
+    new DataView(bytes.buffer).setUint32(cd + 24, 10, true); // declared: 10 bytes
+    await expect(readFirst(bytes)).rejects.toThrow(/larger than declared/);
+  });
+
+  it("rejects encrypted entries and unsupported methods", async () => {
+    const enc = await single(false);
+    new DataView(enc.bytes.buffer).setUint16(enc.cd + 8, 1, true);
+    expect(ZipArchive.open(enc.bytes).entries[0]?.encrypted).toBe(true);
+    await expect(readFirst(enc.bytes)).rejects.toThrow(/Encrypted/);
+    const m = await single(false);
+    new DataView(m.bytes.buffer).setUint16(m.cd + 10, 99, true);
+    await expect(readFirst(m.bytes)).rejects.toThrow(/method 99/);
+  });
+
+  it("reports corrupt deflate data", async () => {
+    const { bytes } = await single(true);
+    const view = new DataView(bytes.buffer);
+    const data = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    bytes.fill(0xff, data, data + 8); // the start of the only entry's compressed data
+    await expect(readFirst(bytes)).rejects.toThrow(ZipError);
+  });
+});
+
 describe("zip helpers", () => {
   it("computes CRC-32", () => {
     expect(crc32(Uint8Array.from("123456789", (c) => c.charCodeAt(0)))).toBe(0xcbf43926);

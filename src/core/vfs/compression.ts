@@ -9,7 +9,10 @@ interface ByteStreamPair {
     getWriter(): { write(chunk: Uint8Array): Promise<void>; close(): Promise<void> };
   };
   readonly readable: {
-    getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }> };
+    getReader(): {
+      read(): Promise<{ done: boolean; value?: Uint8Array }>;
+      cancel(reason?: unknown): Promise<void>;
+    };
   };
 }
 
@@ -23,7 +26,16 @@ function streamClass(name: "CompressionStream" | "DecompressionStream"): StreamC
   return ctor as StreamConstructor;
 }
 
-async function transform(stream: ByteStreamPair, data: Uint8Array): Promise<Uint8Array> {
+/** Thrown by `inflateRaw` when the output would exceed its limit. */
+export class OutputLimitError extends Error {
+  override name = "OutputLimitError";
+}
+
+async function transform(
+  stream: ByteStreamPair,
+  data: Uint8Array,
+  limit: number,
+): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
   // Write and read concurrently: the writer waits for the reader when buffers fill.
   const written = writer.write(data).then(() => writer.close());
@@ -40,6 +52,11 @@ async function transform(stream: ByteStreamPair, data: Uint8Array): Promise<Uint
     if (value) {
       chunks.push(value);
       length += value.length;
+      if (length > limit) {
+        // Stop a decompression bomb early instead of collecting all of its output.
+        await reader.cancel();
+        throw new OutputLimitError(`Output exceeds ${String(limit)} bytes`);
+      }
     }
   }
   await written;
@@ -52,14 +69,20 @@ async function transform(stream: ByteStreamPair, data: Uint8Array): Promise<Uint
   return out;
 }
 
-/** Decompresses raw DEFLATE data (zip method 8). Rejects on corrupt input. */
-export function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+/**
+ * Decompresses raw DEFLATE data (zip method 8). Rejects on corrupt input, and with an
+ * OutputLimitError as soon as the output grows beyond `limit` bytes.
+ */
+export function inflateRaw(
+  data: Uint8Array,
+  limit = Number.POSITIVE_INFINITY,
+): Promise<Uint8Array> {
   const Decompress = streamClass("DecompressionStream");
-  return transform(new Decompress("deflate-raw"), data);
+  return transform(new Decompress("deflate-raw"), data, limit);
 }
 
 /** Compresses to raw DEFLATE data. */
 export function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const Compress = streamClass("CompressionStream");
-  return transform(new Compress("deflate-raw"), data);
+  return transform(new Compress("deflate-raw"), data, Number.POSITIVE_INFINITY);
 }

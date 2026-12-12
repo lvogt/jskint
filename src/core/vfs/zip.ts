@@ -1,4 +1,4 @@
-import { deflateRaw, inflateRaw } from "./compression.ts";
+import { deflateRaw, inflateRaw, OutputLimitError } from "./compression.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
 /**
@@ -57,7 +57,11 @@ export class ZipArchive {
     return new ZipArchive(bytes, view, entries);
   }
 
-  /** Extracts an entry's contents, checking its CRC. */
+  /**
+   * Extracts an entry's contents, checking its size and CRC. Inflating stops as soon as the
+   * output exceeds the size the central directory declares (a decompression bomb fails
+   * early); `entries[].size` lets callers budget before reading.
+   */
   async read(entry: ZipEntry): Promise<Uint8Array> {
     if (entry.isDirectory) {
       return new Uint8Array(0);
@@ -84,8 +88,11 @@ export class ZipArchive {
       data = raw.slice();
     } else if (entry.method === METHOD_DEFLATED) {
       try {
-        data = await inflateRaw(raw);
+        data = await inflateRaw(raw, entry.size);
       } catch (e) {
+        if (e instanceof OutputLimitError) {
+          throw new ZipError(`Entry larger than declared: ${entry.name}`, { cause: e });
+        }
         throw new ZipError(`Corrupt entry: ${entry.name}`, { cause: e });
       }
     } else {
