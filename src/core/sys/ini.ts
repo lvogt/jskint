@@ -169,7 +169,8 @@ export class IniBuffer {
     }
     len &= 3;
     dw = 0;
-    while (len--) dw = (dw << 8) | (b[p++] ?? 0);
+    // C: `*p++` of a `char *`, signed in TDM-GCC: a byte >= 0x80 sets the upper bits
+    while (len--) dw = (dw << 8) | sx8(b[p++] ?? 0);
     return (sum + dw) >>> 0;
   }
 

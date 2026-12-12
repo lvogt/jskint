@@ -24,10 +24,34 @@ const FILE = ["GAME", "KASM.INI"];
 const text = (s: string): Uint8Array => Uint8Array.from(s, (ch) => ch.charCodeAt(0));
 const pick = <T>(r: Rng, items: readonly T[]): T => items[r.int(items.length)] as T;
 
-const SECTIONS = ["Alpha", "beta", "Alp"];
-const VARIABLES = ["x", "Y", "co"];
-const VALUES = [" 12", " -5", " 0x1F", " 017", ' 7 "a b" 0x10', ' "text"', ' "q\\"uote\\\\"', ""];
-const STRINGS = ["", "abc", 'say "hi"', "back\\slash", "café", "a b c d e f g h i j"];
+// Names differing only in case or being prefixes of each other exercise the case-insensitive
+// search and its "matched, but longer" path.
+const SECTIONS = ["Alpha", "beta", "Alp", "ALPHA"];
+const VARIABLES = ["x", "Y", "co", "col", "X"];
+// " caf\xe9" ends lines (and sections) in a byte >= 0x80: GetChksum's signed-char tail
+const VALUES = [
+  " 12",
+  " -5",
+  " 0x1F",
+  " 017",
+  ' 7 "a b" 0x10',
+  ' "text"',
+  ' "q\\"uote\\\\"',
+  "",
+  " caf\xe9",
+];
+// the long string grows the buffer past its first INIchunkslop
+const STRINGS = [
+  "",
+  "abc",
+  'say "hi"',
+  "back\\slash",
+  "café",
+  "a b c d e f g h i j",
+  "L".repeat(2500),
+];
+/** Lines that are not variables: blank, white space, a comment, an indented variable. */
+const OTHER_LINES = ["", "   ", "\t; a comment", "  x= 3"];
 
 /** A section of a file: the header with its checksum (right, or wrong if `bad`) and lines. */
 function section(name: string, lines: string[], eol: string, bad: boolean): number[] {
@@ -40,7 +64,7 @@ function section(name: string, lines: string[], eol: string, bad: boolean): numb
     sum = (sum + (at(i) | (at(i + 1) << 8) | (at(i + 2) << 16) | (at(i + 3) << 24))) >>> 0;
   }
   let tail = 0;
-  for (; i < bytes.length; i++) tail = (tail << 8) | at(i);
+  for (; i < bytes.length; i++) tail = (tail << 8) | ((at(i) << 24) >> 24); // signed char
   sum = (sum + tail) >>> 0;
   if (bad) sum ^= 0x1234;
   const chk = text(`0x${sum.toString(16).toUpperCase().padStart(8, "0")}`);
@@ -60,6 +84,7 @@ function randomFile(r: Rng): Uint8Array | null {
   for (let s = 0; s < count; s++) {
     const lines: string[] = [];
     for (let v = 1 + r.int(4); v > 0; v--) {
+      if (r.chance(0.15)) lines.push(pick(r, OTHER_LINES));
       lines.push(`${pick(r, VARIABLES)}=${pick(r, VALUES)}`);
     }
     out.push(...section(pick(r, SECTIONS), lines, eol, r.chance(0.15)));
