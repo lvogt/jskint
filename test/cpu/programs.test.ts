@@ -115,7 +115,8 @@ describe.skipIf(!ref)("KCPU vs. reference ExecKE: random programs", () => {
           // see fuzzInstructions: never run the reference on a case where JS faulted
           const cc = js.kind === "fault" ? js : runReference(ref, state, STEPS);
           if (js.kind === "fault" || cc.kind === "fault") return;
-          const diffs = diffOutcomes(js.outcome, cc.outcome);
+          // Programs mix in float ops; see DiffOptions.nanEquivalent.
+          const diffs = diffOutcomes(js.outcome, cc.outcome, { nanEquivalent: true });
           if (diffs.length > 0) {
             const listing = instructions
               .map((i) => [i.opcode, ...i.operands].map((w) => w.toString(16)).join(" "))

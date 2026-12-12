@@ -12,6 +12,14 @@ const cases = referenceCases();
 const ref = createRefCpu();
 const hex2 = (v: number): string => "0x" + v.toString(16).padStart(2, "0");
 
+/** 0xFE sub-ops that compute floats/doubles (NaN results are compared as "some NaN"). */
+const FLOAT_OPS = new Set([
+  ...[0x71, 0x72, 0x73, 0x74], // FADD..FDIV
+  ...[0x88, 0x89, 0x8a, 0x8b], // ADF..DIF
+  ...[0xe8, 0xe9, 0xea, 0xeb], // AD8..DI8
+  ...[0xf0, 0xf1], // F2D, D2F
+]);
+
 /** Fails if no case could be compared: the generator must produce some non-faulting cases. */
 function expectSomeValid(label: string, stats: { valid: number; discarded: number }): void {
   if (process.env["FUZZ_STATS"]) {
@@ -44,7 +52,8 @@ describe.skipIf(!cases || !ref)("KCPU vs. reference ExecKE", () => {
             prefix < 0
               ? regOffsetArb.map((dr) => (code << 8) | dr) // main op: low byte is dr
               : fc.constant((prefix << 8) | code); // sub-op of 0xFE / 0xFF
-          expectSomeValid(label, fuzzInstructions(ref, opcodeArb));
+          const nanEquivalent = prefix === 0xfe && FLOAT_OPS.has(code);
+          expectSomeValid(label, fuzzInstructions(ref, opcodeArb, { nanEquivalent }));
         });
       }
     });

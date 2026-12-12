@@ -58,6 +58,17 @@ export interface Layout {
 }
 
 /** A DWORD that is often a usable offset into kode, an absolute pointer, or a small number. */
+/**
+ * Float bit patterns that random bits almost never produce: zeros, infinities, quiet and
+ * signalling NaNs with payloads, denormals. The 0x7ff…/0xfff… values are the high DWORD of
+ * double infinities/NaNs (with a random or zero low DWORD next to them).
+ */
+const FLOAT_SPECIALS = [
+  0x00000000, 0x80000000, 0x3f800000, 0xbf800000, 0x00000001, 0x7f7fffff, 0x7f800000, 0xff800000,
+  0x7fc00000, 0xffc00000, 0x7fc12345, 0xffa54321, 0x7f812345, 0x7ff00000, 0xfff00000, 0x7ff80000,
+  0x7ff00001, 0xfff81234,
+];
+
 function biasedDword(rand: () => number, layout: Layout): number {
   const r = rand() % 100;
   // Half of the offsets stay below 256 so that base + offset sums often remain in range.
@@ -66,6 +77,7 @@ function biasedDword(rand: () => number, layout: Layout): number {
   if (r < 50) return (layout.kodeBase + small) >>> 0; // absolute pointer into kode
   if (r < 65) return rand() % 32; // tiny (counts, indices, register numbers)
   if (r < 70) return [0, 1, 0x7fffffff, 0x80000000, 0xffffffff][rand() % 5] ?? 0;
+  if (r < 78) return FLOAT_SPECIALS[rand() % FLOAT_SPECIALS.length] ?? 0;
   return rand();
 }
 
@@ -217,7 +229,50 @@ export function runReference(ref: RefCpu, state: CpuState, maxSteps: number): Ru
 const hex = (v: number, digits = 8): string => "0x" + (v >>> 0).toString(16).padStart(digits, "0");
 
 /** Human-readable list of differences between two outcomes (empty if equal). */
-export function diffOutcomes(js: CpuOutcome, ref: CpuOutcome): string[] {
+/** Options for comparing outcomes. */
+export interface DiffOptions {
+  /**
+   * Treat differing NaN bit patterns as equal in aligned float/double slots. Which NaN an
+   * operation on two NaNs returns depends on code generation (x87 vs. SSE, operand order; the
+   * wasm reference swaps commutative operands), so it can't be compared. Only for float ops.
+   */
+  nanEquivalent?: boolean;
+}
+
+function isNaN32(bytes: Uint8Array, off: number): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  return (view.getUint32(off, true) & 0x7fffffff) > 0x7f800000;
+}
+
+function isNaN64(bytes: Uint8Array, off: number): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  return (view.getBigUint64(off, true) & 0x7fffffffffffffffn) > 0x7ff0000000000000n;
+}
+
+/** Copy of `js` with aligned slots that hold a NaN on both sides replaced by `ref`'s bytes. */
+function equalizeNaNs(js: Uint8Array, ref: Uint8Array): Uint8Array {
+  const out = js.slice();
+  for (let off = 0; off + 8 <= js.length; off += 8) {
+    if (isNaN64(js, off) && isNaN64(ref, off)) out.set(ref.subarray(off, off + 8), off);
+  }
+  for (let off = 0; off + 4 <= js.length; off += 4) {
+    if (isNaN32(js, off) && isNaN32(ref, off)) out.set(ref.subarray(off, off + 4), off);
+  }
+  return out;
+}
+
+export function diffOutcomes(
+  jsOutcome: CpuOutcome,
+  ref: CpuOutcome,
+  options: DiffOptions = {},
+): string[] {
+  const js = options.nanEquivalent
+    ? {
+        ...jsOutcome,
+        regs: equalizeNaNs(jsOutcome.regs, ref.regs),
+        kode: equalizeNaNs(jsOutcome.kode, ref.kode),
+      }
+    : jsOutcome;
   const diffs: string[] = [];
   const scalar = (name: string, a: number | boolean, b: number | boolean): void => {
     if (a !== b) diffs.push(`${name}: js=${String(a)} ref=${String(b)}`);
@@ -313,7 +368,7 @@ const MAX_BATCHES = 20;
 export function fuzzInstructions(
   ref: RefCpu,
   opcodeArb: fc.Arbitrary<number>,
-  options: { runs?: number; maxSteps?: number } = {},
+  options: { runs?: number; maxSteps?: number } & DiffOptions = {},
 ): FuzzStats {
   const layout: Layout = { kodeBase: ref.kodeBase, kodeSize: ref.kode.length };
   const machine = new JsMachine(layout);
@@ -331,7 +386,7 @@ export function fuzzInstructions(
       stats.discarded++;
       return;
     }
-    const diffs = diffOutcomes(js.outcome, cc.outcome);
+    const diffs = diffOutcomes(js.outcome, cc.outcome, options);
     if (diffs.length > 0) {
       throw new Error(`Mismatch for ${describeCase(c)}\n  ${diffs.join("\n  ")}`);
     }
