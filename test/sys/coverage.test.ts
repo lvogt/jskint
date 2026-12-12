@@ -11,16 +11,6 @@ const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 const PENDING: Readonly<Record<string, readonly number[]>> = {
-  "files, memory, printing": [
-    ...range(0x00, 0x0f),
-    0x10,
-    0x11,
-    0x47,
-    ...range(0x4b, 0x4e),
-    0x58,
-    0x59,
-    0x60,
-  ],
   "graphics and text": [...range(0x20, 0x3f), ...range(0x54, 0x57), ...range(0x5a, 0x5f)],
   "system data, time, platform hooks": [
     ...range(0x12, 0x14),
