@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import { f32Arith, f32BitsToF64Bits, f64Arith, f64BitsToF32Bits } from "./bits.ts";
+
+// Expected values follow the x86 SSE rules (Intel SDM vol. 1, 4.8.3.5 "Operating on SNaNs and
+// QNaNs"); the differential tests can't check NaN bits exactly (see DiffOptions.nanEquivalent).
+const add = (a: number, b: number): number => a + b;
+const mul = (a: number, b: number): number => a * b;
+const div = (a: number, b: number): number => a / b;
+
+describe("f32Arith", () => {
+  it("computes ordinary results rounded to float", () => {
+    expect(f32Arith(0x3f800000, 0x40000000, add)).toBe(0x40400000); // 1 + 2 = 3
+    expect(f32Arith(0x3f800000, 0x40400000, div)).toBe(0x3eaaaaab); // 1/3
+    expect(f32Arith(0x7f7fffff, 0x7f7fffff, add)).toBe(0x7f800000); // overflow to +inf
+  });
+
+  it("gives the negative default NaN for invalid operations", () => {
+    expect(f32Arith(0x7f800000, 0xff800000, add)).toBe(0xffc00000); // inf + -inf
+    expect(f32Arith(0x00000000, 0x7f800000, mul)).toBe(0xffc00000); // 0 * inf
+    expect(f32Arith(0x00000000, 0x80000000, div)).toBe(0xffc00000); // 0 / -0
+  });
+
+  it("returns a NaN operand quieted, the first one if both are NaN", () => {
+    expect(f32Arith(0x7fc12345, 0x3f800000, add)).toBe(0x7fc12345);
+    expect(f32Arith(0x3f800000, 0xff812345, add)).toBe(0xffc12345); // SNaN quieted
+    expect(f32Arith(0x7f812345, 0xffc54321, mul)).toBe(0x7fc12345);
+  });
+});
+
+describe("f64Arith", () => {
+  it("computes ordinary results", () => {
+    expect(f64Arith(0x3ff0000000000000n, 0x4000000000000000n, add)).toBe(0x4008000000000000n);
+  });
+
+  it("gives the negative default NaN for invalid operations", () => {
+    expect(f64Arith(0x7ff0000000000000n, 0xfff0000000000000n, add)).toBe(0xfff8000000000000n);
+  });
+
+  it("returns a NaN operand quieted, the first one if both are NaN", () => {
+    expect(f64Arith(0x7ff0000000000001n, 0x7ff8000000000002n, add)).toBe(0x7ff8000000000001n);
+    expect(f64Arith(0x3ff0000000000000n, 0xfff0000000000002n, mul)).toBe(0xfff8000000000002n);
+  });
+});
+
+describe("float <-> double conversion", () => {
+  it("converts ordinary values", () => {
+    expect(f32BitsToF64Bits(0x3f800000)).toBe(0x3ff0000000000000n);
+    expect(f64BitsToF32Bits(0x3ff0000000000000n)).toBe(0x3f800000);
+    expect(f64BitsToF32Bits(0x7fefffffffffffffn)).toBe(0x7f800000); // DBL_MAX -> inf
+  });
+
+  it("keeps sign and payload of a NaN, quieted", () => {
+    expect(f32BitsToF64Bits(0xff812345)).toBe(0xfff82468a0000000n);
+    expect(f64BitsToF32Bits(0xfff82468a0000000n)).toBe(0xffc12345);
+    expect(f64BitsToF32Bits(0x7ff0000000000001n)).toBe(0x7fc00000); // low payload bits lost
+  });
+});

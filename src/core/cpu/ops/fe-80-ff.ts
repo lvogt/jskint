@@ -1,7 +1,11 @@
 // 0xFE (misc) sub-opcodes 0x80-0xFF. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_14, REG_15, REG_16 } from "../../constants.ts";
 import {
+  f32Arith,
+  f32BitsToF64Bits,
   f32ToU32,
+  f64Arith,
+  f64BitsToF32Bits,
   f64ToU64,
   sx8,
   sx16,
@@ -112,14 +116,16 @@ function dsecond(cpu: KCPU): number {
 const fbin =
   (f: (a: number, b: number) => number): OpHandler =>
   (cpu) => {
-    cpu.space.setU32(cpu.k(FS_TOP - 4), f32ToU32(Math.fround(f(fsecond(cpu), ftop(cpu)))));
+    const a = cpu.space.getU32(cpu.k(FS_TOP - 4));
+    cpu.space.setU32(cpu.k(FS_TOP - 4), f32Arith(a, cpu.space.getU32(cpu.k(FS_TOP)), f));
     fpop(cpu);
   };
 
 const dbin =
   (f: (a: number, b: number) => number): OpHandler =>
   (cpu) => {
-    cpu.space.setU64(cpu.k(DS_TOP - 8), f64ToU64(f(dsecond(cpu), dtop(cpu))));
+    const a = cpu.space.getU64(cpu.k(DS_TOP - 8));
+    cpu.space.setU64(cpu.k(DS_TOP - 8), f64Arith(a, cpu.space.getU64(cpu.k(DS_TOP)), f));
     dpop(cpu);
   };
 
@@ -311,15 +317,13 @@ map[0xf0] = (cpu) => {
   // F2D
   const w = cpu.space.getU16(cpu.pc);
   cpu.pc += 2;
-  const f1 = u32ToF32(cpu.getRegU32(w));
-  cpu.setRegU64(w, f64ToU64(f1));
+  cpu.setRegU64(w, f32BitsToF64Bits(cpu.getRegU32(w)));
 };
 map[0xf1] = (cpu) => {
   // D2F
   const w = cpu.space.getU16(cpu.pc);
   cpu.pc += 2;
-  const d1 = u64ToF64(cpu.getRegU64(w));
-  cpu.setRegU32(w, f32ToU32(Math.fround(d1)));
+  cpu.setRegU32(w, f64BitsToF32Bits(cpu.getRegU64(w)));
 };
 
 export const fe80toFf: OpMap = map;
