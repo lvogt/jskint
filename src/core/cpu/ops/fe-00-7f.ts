@@ -1,6 +1,16 @@
 // 0xFE (misc) sub-opcodes 0x00-0x7F. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_3, REG_4, REG_5, REG_7 } from "../../constants.ts";
-import { f32Arith, f32ToU32, truncToI32Bits, u32ToF32 } from "../bits.ts";
+import {
+  F_ADD,
+  F_DIV,
+  F_MUL,
+  F_SUB,
+  f32Arith,
+  f32ToU32,
+  type FloatOp,
+  truncToI32Bits,
+  u32ToF32,
+} from "../bits.ts";
 import type { KCPU } from "../cpu.ts";
 import type { OpHandler, OpMap } from "./table.ts";
 
@@ -73,12 +83,12 @@ function cw(cpu: KCPU): number {
 }
 
 /** Float register operations: R[w&ff] = R[w&ff] op R[w>>8&ff] (x86 NaN rules). */
-function fbin(fn: (a: number, b: number) => number): OpHandler {
+function fbin(op: FloatOp): OpHandler {
   return (cpu) => {
     const w = cpu.space.getU16(cpu.pc);
     cpu.pc += 2;
     const a = cpu.getRegU32(w & 0xff);
-    cpu.setRegU32(w & 0xff, f32Arith(a, cpu.getRegU32((w >> 8) & 0xff), fn));
+    cpu.setRegU32(w & 0xff, f32Arith(a, cpu.getRegU32((w >> 8) & 0xff), op));
   };
 }
 
@@ -332,10 +342,10 @@ const ops: Record<number, OpHandler> = {
     cpu.pc += 2;
     cpu.setRegU32(w, (cpu.getRegU32(w) ^ 0x80000000) >>> 0);
   },
-  0x71: fbin((a, b) => a + b), // FADD
-  0x72: fbin((a, b) => a - b), // FSUB
-  0x73: fbin((a, b) => a * b), // FMUL
-  0x74: fbin((a, b) => a / b), // FDIV
+  0x71: fbin(F_ADD), // FADD
+  0x72: fbin(F_SUB), // FSUB
+  0x73: fbin(F_MUL), // FMUL
+  0x74: fbin(F_DIV), // FDIV
   0x75: (cpu) => {
     // FF2I
     const w = cpu.space.getU16(cpu.pc);

@@ -46,21 +46,48 @@ function isNaNBits64(bits: bigint): boolean {
   return (bits & 0x7fffffffffffffffn) > 0x7ff0000000000000n;
 }
 
+/** Arithmetic operation selectors for f32Arith / f64Arith. */
+export const F_ADD = 0;
+export const F_SUB = 1;
+export const F_MUL = 2;
+export const F_DIV = 3;
+export type FloatOp = typeof F_ADD | typeof F_SUB | typeof F_MUL | typeof F_DIV;
+
+/** `x op y` in double precision (a constant `op` per call site keeps this cheap). */
+export function floatOp(op: FloatOp, x: number, y: number): number {
+  switch (op) {
+    case F_ADD:
+      return x + y;
+    case F_SUB:
+      return x - y;
+    case F_MUL:
+      return x * y;
+    default:
+      return x / y;
+  }
+}
+
 /** `float op float` on DWORD bit patterns, with x86 NaN results. */
-export function f32Arith(a: number, b: number, op: (x: number, y: number) => number): number {
+export function f32Arith(a: number, b: number, op: FloatOp): number {
   if (isNaNBits32(a)) return (a | F32_QUIET) >>> 0;
   if (isNaNBits32(b)) return (b | F32_QUIET) >>> 0;
   // Exact: a double holds the operation's result precisely enough to round to float once.
-  const r = Math.fround(op(u32ToF32(a), u32ToF32(b)));
-  return Number.isNaN(r) ? F32_DEFAULT_NAN : f32ToU32(r);
+  const r = Math.fround(floatOp(op, u32ToF32(a), u32ToF32(b)));
+  return r !== r ? F32_DEFAULT_NAN : f32ToU32(r);
 }
 
 /** `double op double` on QWORD bit patterns, with x86 NaN results. */
-export function f64Arith(a: bigint, b: bigint, op: (x: number, y: number) => number): bigint {
+export function f64Arith(a: bigint, b: bigint, op: FloatOp): bigint {
   if (isNaNBits64(a)) return a | F64_QUIET;
   if (isNaNBits64(b)) return b | F64_QUIET;
-  const r = op(u64ToF64(a), u64ToF64(b));
-  return Number.isNaN(r) ? F64_DEFAULT_NAN : f64ToU64(r);
+  const r = floatOp(op, u64ToF64(a), u64ToF64(b));
+  return r !== r ? F64_DEFAULT_NAN : f64ToU64(r);
+}
+
+/** True if the double with high DWORD `hi` and low DWORD `lo` is a NaN. */
+export function isNaNHiLo(hi: number, lo: number): boolean {
+  const h = hi & 0x7fffffff;
+  return h > 0x7ff00000 || (h === 0x7ff00000 && lo !== 0);
 }
 
 /** `(double)f` on bit patterns; a NaN keeps sign and payload (quieted). */

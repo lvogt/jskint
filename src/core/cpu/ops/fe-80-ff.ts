@@ -1,12 +1,19 @@
 // 0xFE (misc) sub-opcodes 0x80-0xFF. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_14, REG_15, REG_16 } from "../../constants.ts";
 import {
+  F_ADD,
+  F_DIV,
+  F_MUL,
+  F_SUB,
   f32Arith,
   f32BitsToF64Bits,
   f32ToU32,
   f64Arith,
   f64BitsToF32Bits,
   f64ToU64,
+  type FloatOp,
+  floatOp,
+  isNaNHiLo,
   sx8,
   sx16,
   truncToI32Bits,
@@ -67,34 +74,65 @@ const FS_TOP = 48;
 const DS_LO = 128;
 const DS_TOP = 184;
 
+// Stack shifts: C copies slot by slot through pKode. The block is resolved once and the slots
+// copied in the same order through its DataView; if the stack area does not lie inside the
+// block (a tiny .KE), the checked accesses run instead and fault where C would.
+
+/** Moves `count` slots of `size` bytes by `delta` slots (C order: from the far end). */
+function shift(cpu: KCPU, lo: number, hi: number, size: 4 | 8, delta: number): boolean {
+  const o = cpu.space.locate(cpu.k(lo), hi + size - lo);
+  if (o < 0) return false;
+  const v = cpu.space.lastView;
+  const step = size === 8 ? 4 : size; // doubles are copied as two DWORDs
+  if (delta > 0) {
+    // pop: dst = a, src = a - delta*size, for a from hi down to lo + delta*size
+    const d = delta * size;
+    for (let a = hi + size - step; a >= lo + d; a -= step) {
+      v.setUint32(o + a - lo, v.getUint32(o + a - lo - d, true), true);
+    }
+  } else {
+    // push: dst = a, src = a + size, for a from lo up to hi - size
+    for (let a = lo; a < hi; a += step) {
+      v.setUint32(o + a - lo, v.getUint32(o + a - lo + size, true), true);
+    }
+  }
+  return true;
+}
+
 /** `*(DWORD *)(pKode+a) = *(DWORD *)(pKode+a-4)` chain: pops the float stack. */
 function fpop(cpu: KCPU): void {
+  if (shift(cpu, FS_LO, FS_TOP, 4, 1)) return;
   const s = cpu.space;
   for (let a = FS_TOP; a > FS_LO; a -= 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a - 4)));
 }
 
 /** CMF: `*(pKode+48) = *(pKode+40)` ... : discards 2 values, leaving the lowest slots as is. */
 function fpop2(cpu: KCPU): void {
+  if (shift(cpu, FS_LO, FS_TOP, 4, 2)) return;
   const s = cpu.space;
   for (let a = FS_TOP; a > FS_LO + 4; a -= 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a - 8)));
 }
 
 function fpush(cpu: KCPU): void {
+  if (shift(cpu, FS_LO, FS_TOP, 4, -1)) return;
   const s = cpu.space;
   for (let a = FS_LO; a < FS_TOP; a += 4) s.setU32(cpu.k(a), s.getU32(cpu.k(a + 4)));
 }
 
 function dpop(cpu: KCPU): void {
+  if (shift(cpu, DS_LO, DS_TOP, 8, 1)) return;
   const s = cpu.space;
   for (let a = DS_TOP; a > DS_LO; a -= 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a - 8)));
 }
 
 function dpop2(cpu: KCPU): void {
+  if (shift(cpu, DS_LO, DS_TOP, 8, 2)) return;
   const s = cpu.space;
   for (let a = DS_TOP; a > DS_LO + 8; a -= 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a - 16)));
 }
 
 function dpush(cpu: KCPU): void {
+  if (shift(cpu, DS_LO, DS_TOP, 8, -1)) return;
   const s = cpu.space;
   for (let a = DS_LO; a < DS_TOP; a += 8) s.setU64(cpu.k(a), s.getU64(cpu.k(a + 8)));
 }
@@ -112,20 +150,29 @@ function dsecond(cpu: KCPU): number {
   return u64ToF64(cpu.space.getU64(cpu.k(DS_TOP - 8)));
 }
 
-/** Binary float op: stack[44] = f(stack[44], stack[48]); goto fpop. */
+/** Binary float op: stack[44] = stack[44] op stack[48]; goto fpop. */
 const fbin =
-  (f: (a: number, b: number) => number): OpHandler =>
+  (op: FloatOp): OpHandler =>
   (cpu) => {
-    const a = cpu.space.getU32(cpu.k(FS_TOP - 4));
-    cpu.space.setU32(cpu.k(FS_TOP - 4), f32Arith(a, cpu.space.getU32(cpu.k(FS_TOP)), f));
+    const at = cpu.k(FS_TOP - 4);
+    const a = cpu.space.getU32(at);
+    cpu.space.setU32(at, f32Arith(a, cpu.space.getU32(cpu.k(FS_TOP)), op));
     fpop(cpu);
   };
 
+/** Binary double op on the double stack; doubles are read as numbers unless one is a NaN. */
 const dbin =
-  (f: (a: number, b: number) => number): OpHandler =>
+  (op: FloatOp): OpHandler =>
   (cpu) => {
-    const a = cpu.space.getU64(cpu.k(DS_TOP - 8));
-    cpu.space.setU64(cpu.k(DS_TOP - 8), f64Arith(a, cpu.space.getU64(cpu.k(DS_TOP)), f));
+    const s = cpu.space;
+    const at = cpu.k(DS_TOP - 8);
+    const bt = cpu.k(DS_TOP);
+    const r =
+      isNaNHiLo(s.getU32(at + 4), s.getU32(at)) || isNaNHiLo(s.getU32(bt + 4), s.getU32(bt))
+        ? Number.NaN
+        : floatOp(op, s.getF64(at), s.getF64(bt));
+    if (r === r) s.setF64(at, r);
+    else s.setU64(at, f64Arith(s.getU64(at), s.getU64(bt), op));
     dpop(cpu);
   };
 
@@ -157,10 +204,10 @@ for (let i = 0; i < 8; i++) {
   };
 }
 
-map[0x88] = fbin((a, b) => a + b);
-map[0x89] = fbin((a, b) => a - b);
-map[0x8a] = fbin((a, b) => a * b);
-map[0x8b] = fbin((a, b) => a / b);
+map[0x88] = fbin(F_ADD);
+map[0x89] = fbin(F_SUB);
+map[0x8a] = fbin(F_MUL);
+map[0x8b] = fbin(F_DIV);
 map[0x8c] = (cpu) => {
   // CMF
   const f1 = Math.fround(fsecond(cpu) - ftop(cpu));
@@ -283,10 +330,10 @@ for (let i = 0; i < 8; i++) {
   };
 }
 
-map[0xe8] = dbin((a, b) => a + b);
-map[0xe9] = dbin((a, b) => a - b);
-map[0xea] = dbin((a, b) => a * b);
-map[0xeb] = dbin((a, b) => a / b);
+map[0xe8] = dbin(F_ADD);
+map[0xe9] = dbin(F_SUB);
+map[0xea] = dbin(F_MUL);
+map[0xeb] = dbin(F_DIV);
 map[0xec] = (cpu) => {
   // CM8
   const d1 = dsecond(cpu) - dtop(cpu);

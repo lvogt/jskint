@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { f32Arith, f32BitsToF64Bits, f64Arith, f64BitsToF32Bits } from "./bits.ts";
+import {
+  F_ADD as add,
+  F_DIV as div,
+  F_MUL as mul,
+  f32Arith,
+  f32BitsToF64Bits,
+  f64Arith,
+  f64BitsToF32Bits,
+} from "./bits.ts";
 
 // Expected values follow the x86 SSE rules (Intel SDM vol. 1, 4.8.3.5 "Operating on SNaNs and
 // QNaNs"); the differential tests can't check NaN bits exactly (see DiffOptions.nanEquivalent).
-const add = (a: number, b: number): number => a + b;
-const mul = (a: number, b: number): number => a * b;
-const div = (a: number, b: number): number => a / b;
 
 describe("f32Arith", () => {
   it("computes ordinary results rounded to float", () => {
