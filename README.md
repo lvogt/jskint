@@ -23,14 +23,15 @@ pnpm check        # typecheck + lint + format check + tests
   without DOM/Node types (`tsconfig.core.json`).
 - `src/core/vfs/` – virtual file system: install + AppData volumes, KINT file functions,
   zip, import (see its README).
+- `src/core/gfx/` – software framebuffer and the KINT graphics functions (see its README).
 - `src/platform/browser/` – canvas, input, audio, main loop.
-- `reference/` – harness for building the original C CPU as WebAssembly (sources not included).
+- `reference/` – harnesses for building the original C CPU and graphics functions as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
 
 ## Reference CPU (differential tests)
 
-The CPU is tested against the original C `ExecKE` compiled to WebAssembly. Build it
+The CPU and the graphics functions are tested against the original C compiled to WebAssembly. Build it
 locally from the original KINT 5.0 source archive (needs `clang` and `wasm-ld`):
 
 ```sh
@@ -38,7 +39,7 @@ mkdir -p vendor/kint50 && unzip ~/mskint50.zip -d vendor/kint50   # once
 pnpm build:reference          # or: pnpm build:reference <mskint50.zip | archive dir>
 ```
 
-The output lands in `reference/build/` (gitignored). Tests that need it are skipped when
+The output (`kcpu-ref.wasm`, `gfx-ref.wasm`) lands in `reference/build/` (gitignored). Tests that need it are skipped when
 it is missing.
 
 ## Game files (optional tests)
