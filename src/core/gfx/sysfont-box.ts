@@ -26,7 +26,6 @@ export class BoxSysFontRenderer implements SysFontRenderer {
   }
 
   private advance(style: SysFontStyle, c: number): number {
-    if (c === 0) return 0;
     const full = Math.ceil(style.height * 0.6) + (style.bold ? 1 : 0);
     return style.fixedPitch || !" il.,".includes(String.fromCharCode(c))
       ? full

@@ -49,10 +49,7 @@ export interface SysFontStyle {
 /** An opaque font object of the renderer. */
 export type SysFontHandle = object | number;
 
-/**
- * The GDI services DrawSysFontText needs. Strings are UTF-16 (as WCHAR); a NUL character
- * must measure 0 pixels wide and draws nothing.
- */
+/** The GDI services DrawSysFontText needs. Strings are UTF-16 (as WCHAR), without NULs. */
 export interface SysFontRenderer {
   /** GetDeviceCaps(LOGPIXELSY): pixels per inch (96 on a normal Windows setup). */
   readonly logPixelsY: number;
@@ -160,7 +157,12 @@ export class SysFonts {
   }
 }
 
-/** Port of InitSysFonts(w, h) (SYS_ SysFunc 30). */
+/**
+ * Port of InitSysFonts(w, h) (SYS_ SysFunc 30).
+ *
+ * Deviation: a second call frees the previous state first (FreeSysFonts); C leaks its fonts
+ * and leaves the old work bitmap in the bitmap list.
+ */
 export function initSysFonts(g: Gfx, renderer: SysFontRenderer, w: number, h: number): SysFonts {
   if (g.sysFonts) freeSysFonts(g);
   if (w < SYSFONTMINW) w = SYSFONTMINW;
@@ -186,15 +188,13 @@ export function freeSysFonts(g: Gfx): void {
   g.sysFonts = null;
 }
 
-const wide = (units: number[], n: number): string => String.fromCharCode(...units.slice(0, n));
-
-/** Converts the NUL terminated UTF-8 string at the start of `text` to UTF-16 code units. */
-function toUnits(text: Uint8Array): number[] {
+/**
+ * MultiByteToWideChar(CP_UTF8) of the NUL terminated string at the start of `text`: the
+ * UTF-16 string (a JS string already is one: indices and lengths count WCHARs).
+ */
+function toWide(text: Uint8Array): string {
   const nul = text.indexOf(0);
-  const s = decodeUtf8(nul < 0 ? text : text.subarray(0, nul));
-  const units: number[] = [];
-  for (let i = 0; i < s.length; i++) units.push(s.charCodeAt(i));
-  return units;
+  return decodeUtf8(nul < 0 ? text : text.subarray(0, nul));
 }
 
 /** Fills the rectangle (0, 0, right, bottom) of the (normally oriented) work bitmap. */
@@ -327,10 +327,9 @@ export function drawSysFontText(
   if (font === null) return 0;
   const r = sf.renderer;
 
-  const wbuf = toUnits(text);
+  const wbuf = toWide(text);
   const wcnt = wbuf.length + 1; // includes the NUL
-  wbuf.push(0);
-  const measure = (n: number): number => r.measure(font, wide(wbuf, n)).cx;
+  const measure = (n: number): number => r.measure(font, wbuf.slice(0, n)).cx;
 
   let curend = wcnt - 1;
   if (measure(curend) > w) {
@@ -339,7 +338,7 @@ export function drawSysFontText(
     if ((flags & ST_BRK_SPACE) !== 0) {
       let lastSpace = 0;
       for (curend = 0; curend < wcnt; curend++) {
-        if (wbuf[curend] === 0x20) lastSpace = curend;
+        if (wbuf.charCodeAt(curend) === 0x20) lastSpace = curend;
         if (measure(curend + 1) > w) {
           if (curend === 0) return 0; // not room to output even a single char
           if (lastSpace === 0 && (flags & ST_BRK_CHAR) !== 0) {
@@ -370,7 +369,7 @@ export function drawSysFontText(
   } else {
     fillWork(work, (flags & ST_ITALIC) !== 0 ? Math.min(w + h, 2048) : w, h, bclr);
   }
-  const shown = wide(wbuf, curend);
+  const shown = wbuf.slice(0, curend);
   let ww = r.measure(font, shown).cx;
   textOut(sf, work, font, shown, h);
 
