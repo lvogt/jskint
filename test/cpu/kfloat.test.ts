@@ -20,29 +20,12 @@ const frac = fc.oneof(
 );
 const mk = (s: number, e: number, f: number): number => ((s << 31) | (e << 23) | f) >>> 0;
 
-const specials = fc.constantFrom(
-  0x00000000,
-  0x80000000,
-  0x7f800000,
-  0xff800000,
-  0x7fc00000,
-  0xffc00000,
-  0x7f800001,
-  0xff800001,
-  0x7fbfffff,
-  0x7fffffff,
-  0xffffffff,
-  0x00000001,
-  0x80000001,
-  0x007fffff,
-  0x00800000,
-  0x7f7fffff,
-  0xff7fffff,
-  0x3f800000,
-  0xbf800000,
-  0x40000000,
-  0x3f000000,
-);
+const SPECIALS = [
+  0x00000000, 0x80000000, 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0xff800001,
+  0x7fbfffff, 0x7fffffff, 0xffffffff, 0x00000001, 0x80000001, 0x007fffff, 0x00800000, 0x7f7fffff,
+  0xff7fffff, 0x3f800000, 0xbf800000, 0x40000000, 0x3f000000,
+];
+const specials = fc.constantFrom(...SPECIALS);
 const exponent = fc.oneof(
   fc.integer({ min: 0, max: 255 }),
   fc.constantFrom(0, 1, 2, 126, 127, 128, 253, 254, 255),
@@ -123,6 +106,20 @@ describe.skipIf(!ref)("soft-float vs. reference float.c", () => {
       );
     });
   }
+
+  it("matches on every pair of special values", () => {
+    for (const [name, ts, c] of binary) {
+      for (const a of SPECIALS) {
+        for (const b of SPECIALS) {
+          const got = ts(a, b) >>> 0;
+          const want = c(a, b) >>> 0;
+          if (got !== want) {
+            throw new Error(`${name}(${hex(a)}, ${hex(b)}): ts ${hex(got)}, ref ${hex(want)}`);
+          }
+        }
+      }
+    }
+  });
 
   const unary: [string, (a: number) => number, (a: number) => number][] = [
     ["kfNeg", kfNeg, (a) => ref.kfNeg(a)],

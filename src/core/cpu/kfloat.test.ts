@@ -40,7 +40,24 @@ const fraction = (rand: () => number): number => {
   return r & 1 ? rand() & 0x7fffff : rand() & 0x7fffff & ~((1 << (rand() % 23)) - 1);
 };
 
+/** Zeros, denormal and normal limits, ones, infinities and NaNs of both signs. */
+const SPECIALS = [
+  0x00000000, 0x00000001, 0x007fffff, 0x00800000, 0x3f800000, 0x7f7fffff, 0x7f800000, 0x7f800001,
+  0x7fbfffff, 0x7fc00000, 0x7fffffff,
+].flatMap((v) => [v, (v | 0x80000000) >>> 0]);
+
+/** FNV-1a: a distinct seed for every operation and category. */
+const seedOf = (s: string): number => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+};
+
 const categories: Record<string, Pair> = {
+  "special values": (rand) => [
+    SPECIALS[rand() % SPECIALS.length] ?? 0,
+    SPECIALS[rand() % SPECIALS.length] ?? 0,
+  ],
   "any normal": (rand) => [
     mk(rand() & 1, 1 + (rand() % 254), rand() & 0x7fffff),
     mk(rand() & 1, 1 + (rand() % 254), rand() & 0x7fffff),
@@ -81,7 +98,7 @@ describe("soft-float fast paths match the literal port", () => {
   for (const [name, fast, literal] of ops) {
     for (const [category, pair] of Object.entries(categories)) {
       it(`${name}: ${category}`, () => {
-        const rand = prng(name.length * 7919 + category.length);
+        const rand = prng(seedOf(`${name}/${category}`));
         for (let i = 0; i < RUNS; i++) {
           const [a, b] = pair(rand);
           const got = fast(a, b);
