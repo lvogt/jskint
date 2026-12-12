@@ -2,6 +2,11 @@ import type { AddressSpace } from "../address-space.ts";
 import { REG_3, REG_39 } from "../constants.ts";
 import type { KE } from "../ke.ts";
 import { mainOps } from "./ops/index.ts";
+import type { OpHandler } from "./ops/table.ts";
+
+const nop: OpHandler = () => undefined;
+/** mainOps with no-ops for missing entries (missing C cases do nothing). */
+const dispatch: readonly OpHandler[] = Array.from({ length: 256 }, (_, i) => mainOps[i] ?? nop);
 
 /** Handles a SysFunc pseudo-opcode (0xFA). `fn` is the sub-function number (SYS_*). */
 export type SysFuncHandler = (cpu: KCPU, ke: KE, fn: number) => void;
@@ -53,17 +58,20 @@ export class KCPU {
     this.pc = this.k(this.getRegU32(REG_3));
     this.resetRunState();
 
+    const space = this.space;
+    const regs = this.regs;
     for (;;) {
       if (this.steps >= maxSteps) {
         this.stepLimitHit = true;
         break;
       }
       this.steps++;
-      const opcode = this.space.getU16(this.pc);
+      const opcode = space.getU16(this.pc);
       this.pc += 2;
-      mainOps[opcode >>> 8]?.(this, opcode);
+      (dispatch[opcode >>> 8] ?? nop)(this, opcode);
       if (this.halted) break;
-      this.setRegU32(REG_3, this.pc - this.kode);
+      // C stores the PC in R3 after every instruction (instructions can read R3).
+      regs.setUint32(REG_3, this.pc - this.kode, true);
       if (this.suspended) break;
     }
     return this.getRegU16(REG_39);

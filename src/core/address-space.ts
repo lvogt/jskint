@@ -19,22 +19,37 @@ export class MemoryFault extends RangeError {
 interface Region {
   readonly base: number;
   readonly mem: KMemory;
+  /** `mem.view` and `mem.size`, kept here for the access fast path. */
+  readonly view: DataView;
+  readonly size: number;
 }
+
+/** Placeholder for "no recently used region": no address is inside it. */
+const NO_REGION: Region = {
+  base: 0,
+  mem: undefined as unknown as KMemory,
+  view: new DataView(new ArrayBuffer(0)),
+  size: 0,
+};
 
 /**
  * The flat 32-bit address space the K CPU sees. In C, ExecKE works with real pointers:
  * pKode-relative accesses use the .KE block's address, and R0/R1/R2 hold absolute pointers
  * to memory blocks. Here every block is mapped at a 64 KiB-aligned base address and all
  * CPU memory accesses go through absolute addresses, with 32-bit wrap-around like in C.
+ *
+ * Accesses first check the most recently used block (nearly always the running .KE or the
+ * same memory block again) and only then look up the slot table.
  */
 export class AddressSpace {
   private readonly slots: (Region | undefined)[] = new Array<Region | undefined>(SLOT_COUNT);
+  private last: Region = NO_REGION;
 
   /** Maps `mem` at `base` (64 KiB-aligned) or at the lowest free base above 0. Returns the base. */
   map(mem: KMemory, base?: number): number {
     const slotCount = Math.max(1, Math.ceil(mem.size / SLOT_SIZE));
     const first = base === undefined ? this.findFree(slotCount) : this.checkBase(base, slotCount);
-    const region: Region = { base: first * SLOT_SIZE, mem };
+    const region: Region = { base: first * SLOT_SIZE, mem, view: mem.view, size: mem.size };
     for (let i = 0; i < slotCount; i++) {
       this.slots[first + i] = region;
     }
@@ -49,6 +64,7 @@ export class AddressSpace {
     for (let i = base >>> SLOT_BITS; this.slots[i] === region; i++) {
       this.slots[i] = undefined;
     }
+    if (this.last === region) this.last = NO_REGION;
   }
 
   /** The block containing `address` and the offset into it. Throws MemoryFault if unmapped. */
@@ -59,48 +75,108 @@ export class AddressSpace {
     return { mem: region.mem, offset: a - region.base };
   }
 
+  /**
+   * Offset of `[address, address + length)` in `lastView` if the range lies inside one mapped
+   * block, else -1 (the caller then falls back to single accesses, which fault where C would).
+   * Lets bulk operations resolve the block once.
+   */
+  locate(address: number, length: number): number {
+    const a = address >>> 0;
+    const region = this.slots[a >>> SLOT_BITS];
+    if (!region || a - region.base + length > region.size) return -1;
+    this.last = region;
+    return a - region.base;
+  }
+
+  /** The DataView of the block found by the last successful `locate` (or access). */
+  get lastView(): DataView {
+    return this.last.view;
+  }
+
   getU8(address: number): number {
-    return this.view(address, 1).getUint8(this.offset);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    return o >= 0 && o < r.size ? r.view.getUint8(o) : this.slow(a, 1).getUint8(a - this.last.base);
   }
 
   getU16(address: number): number {
-    return this.view(address, 2).getUint16(this.offset, true);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    return o >= 0 && o + 2 <= r.size
+      ? r.view.getUint16(o, true)
+      : this.slow(a, 2).getUint16(a - this.last.base, true);
   }
 
   getU32(address: number): number {
-    return this.view(address, 4).getUint32(this.offset, true);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    return o >= 0 && o + 4 <= r.size
+      ? r.view.getUint32(o, true)
+      : this.slow(a, 4).getUint32(a - this.last.base, true);
   }
 
   getU64(address: number): bigint {
-    return this.view(address, 8).getBigUint64(this.offset, true);
+    const a = address >>> 0;
+    return this.slow(a, 8).getBigUint64(a - this.last.base, true);
+  }
+
+  /** Reads a double (the caller handles NaN bit patterns: see f64 helpers). */
+  getF64(address: number): number {
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    return o >= 0 && o + 8 <= r.size
+      ? r.view.getFloat64(o, true)
+      : this.slow(a, 8).getFloat64(a - this.last.base, true);
+  }
+
+  /** Writes a non-NaN double (NaN payloads are not portable through a JS number). */
+  setF64(address: number, value: number): void {
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    if (o >= 0 && o + 8 <= r.size) r.view.setFloat64(o, value, true);
+    else this.slow(a, 8).setFloat64(a - this.last.base, value, true);
   }
 
   setU8(address: number, value: number): void {
-    this.view(address, 1).setUint8(this.offset, value);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    if (o >= 0 && o < r.size) r.view.setUint8(o, value);
+    else this.slow(a, 1).setUint8(a - this.last.base, value);
   }
 
   setU16(address: number, value: number): void {
-    this.view(address, 2).setUint16(this.offset, value, true);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    if (o >= 0 && o + 2 <= r.size) r.view.setUint16(o, value, true);
+    else this.slow(a, 2).setUint16(a - this.last.base, value, true);
   }
 
   setU32(address: number, value: number): void {
-    this.view(address, 4).setUint32(this.offset, value, true);
+    const a = address >>> 0;
+    const r = this.last;
+    const o = a - r.base;
+    if (o >= 0 && o + 4 <= r.size) r.view.setUint32(o, value, true);
+    else this.slow(a, 4).setUint32(a - this.last.base, value, true);
   }
 
   setU64(address: number, value: bigint): void {
-    this.view(address, 8).setBigUint64(this.offset, BigInt.asUintN(64, value), true);
+    const a = address >>> 0;
+    this.slow(a, 8).setBigUint64(a - this.last.base, BigInt.asUintN(64, value), true);
   }
 
-  // Offset of the last resolved access; avoids allocating a result object per access.
-  private offset = 0;
-
-  private view(address: number, size: number): DataView {
-    const a = address >>> 0;
+  /** Looks up the block for an access of `size` bytes at `a`, makes it the recent one. */
+  private slow(a: number, size: number): DataView {
     const region = this.slots[a >>> SLOT_BITS];
-    const offset = region ? a - region.base : -1;
-    if (!region || offset + size > region.mem.size) throw new MemoryFault(a);
-    this.offset = offset;
-    return region.mem.view;
+    if (!region || a - region.base + size > region.size) throw new MemoryFault(a);
+    this.last = region;
+    return region.view;
   }
 
   private findFree(slotCount: number): number {
