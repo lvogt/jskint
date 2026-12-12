@@ -43,6 +43,26 @@ typedef struct tagBITMAPINFO {
   RGBQUAD bmiColors[1];
 } BITMAPINFO;
 
+/* Stand-ins for the libjpeg interface LoadJPEG() (djpeg.c) calls, implemented in gfx-harness.c. */
+typedef unsigned int JDIMENSION;
+typedef void *j_common_ptr;
+struct jpeg_decompress_struct {
+  JDIMENSION output_width, output_height, output_scanline;
+  DWORD file;
+};
+typedef struct jpeg_decompress_struct *j_decompress_ptr;
+int jpeg_create_decompress(j_decompress_ptr cinfo);
+void jpeg_stdio_src(j_decompress_ptr cinfo, DWORD infile);
+int jpeg_read_header(j_decompress_ptr cinfo);
+void jpeg_calc_output_dimensions(j_decompress_ptr cinfo);
+int jpeg_start_decompress(j_decompress_ptr cinfo);
+JDIMENSION jpeg_read_scanlines(j_decompress_ptr cinfo, BYTE **scanlines, JDIMENSION max_lines);
+int jpeg_finish_decompress(j_decompress_ptr cinfo);
+void jpeg_destroy(j_common_ptr cinfo);
+extern PBMB pX;
+extern BYTE *pXbuf;
+#define DIR_LOSSY 0x40
+
 void *malloc(unsigned long n);
 void free(void *p);
 char *strcpy(char *d, const char *s);

@@ -124,8 +124,9 @@ PBMB CreateBMB(WORD w, WORD h, WORD sysBM) {
 void DeleteBMB(PBMB pX) { (void)pX; }
 
 /* One readable file (name = inName) and one writable file, in memory. */
+static BYTE lastDir;
 DWORD Kopen(char *fname, int oflags, BYTE dir) {
-  (void)dir;
+  lastDir = dir;
   if (oflags == O_RDBIN) {
     const char *a = fname, *b = inName;
     while (*a && *a == *b) { a++; b++; }
@@ -153,6 +154,33 @@ DWORD Kwrite(DWORD h, BYTE *p, DWORD n) {
   outLen += n;
   return n;
 }
+
+/*
+ * Stand-ins for the libjpeg calls of LoadJPEG(). The "JPEG" is a test format: WORD width,
+ * WORD height (width 0 = invalid header), then width*height RGB triples, read from the
+ * input file; a short file makes jpeg_read_scanlines fail. libjpeg returns decoded RGB.
+ */
+PBMB pX;
+BYTE *pXbuf;
+int jpeg_create_decompress(j_decompress_ptr cinfo) { cinfo->output_scanline = 0; return 0; }
+void jpeg_stdio_src(j_decompress_ptr cinfo, DWORD infile) { cinfo->file = infile; }
+int jpeg_read_header(j_decompress_ptr cinfo) {
+  BYTE hdr[4];
+  if (Kread(cinfo->file, hdr, 4) != 4) return -1;
+  cinfo->output_width = hdr[0] | (hdr[1] << 8);
+  cinfo->output_height = hdr[2] | (hdr[3] << 8);
+  return cinfo->output_width == 0 || cinfo->output_height == 0 ? -1 : 0;
+}
+void jpeg_calc_output_dimensions(j_decompress_ptr cinfo) { (void)cinfo; }
+int jpeg_start_decompress(j_decompress_ptr cinfo) { (void)cinfo; return 0; }
+JDIMENSION jpeg_read_scanlines(j_decompress_ptr cinfo, BYTE **scanlines, JDIMENSION max_lines) {
+  (void)max_lines;
+  if (Kread(cinfo->file, scanlines[0], cinfo->output_width * 3) != cinfo->output_width * 3) return (JDIMENSION)-1;
+  cinfo->output_scanline++;
+  return 1;
+}
+int jpeg_finish_decompress(j_decompress_ptr cinfo) { (void)cinfo; return 0; }
+void jpeg_destroy(j_common_ptr cinfo) { (void)cinfo; }
 
 /* ---- the original code, extracted from pmach.c by scripts/build-reference.ts ---- */
 #include "gfx-src.c"
@@ -203,6 +231,8 @@ EXPORT(textOut) WORD *ref_text_out(void) { return textOut; }
 EXPORT(load) PBMB ref_load(char *fname, int tx1, int ty1, int tx2, int ty2, int dir) {
   return LoadBMB(fname, tx1, ty1, tx2, ty2, (BYTE)dir);
 }
+EXPORT(loadJpeg) PBMB ref_load_jpeg(char *fname, int dir) { return LoadJPEG(fname, (BYTE)dir); }
+EXPORT(lastDir) DWORD ref_last_dir(void) { return lastDir; }
 EXPORT(save) int ref_save(PBMB bm, char *fname, int dir) { return SaveBMB(bm, fname, (BYTE)dir); }
 EXPORT(createMask) void ref_create_mask(PBMB bm, DWORD t1, DWORD t2) { CreateMaskBMB(bm, t1, t2); }
 EXPORT(point) void ref_point(PBMB bm, int x, int y, DWORD clr) { PointBMB(bm, x, y, clr); }

@@ -34,6 +34,8 @@ interface GfxExports {
   outLen(): number;
   textOut(): number;
   load(name: number, tx1: number, ty1: number, tx2: number, ty2: number, dir: number): number;
+  loadJpeg(name: number, dir: number): number;
+  lastDir(): number;
   save(bm: number, name: number, dir: number): number;
   createMask(bm: number, t1: number, t2: number): void;
   point(bm: number, x: number, y: number, clr: number): void;
