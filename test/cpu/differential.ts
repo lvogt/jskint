@@ -102,6 +102,11 @@ export function randomRegs(rand: () => number, layout: Layout): Uint8Array {
       view.setUint32(off, layout.kodeBase + (rand() % (layout.kodeSize / 2)), true);
     }
   }
+  // R4/R5 (stack frame) and R7 (stack pointer) are kode-relative offsets in real code: usually
+  // valid, with room on both sides for pushes and pops.
+  for (const off of [16, 20, 28]) {
+    if (rand() % 4 !== 0) view.setUint32(off, 0x100 + (rand() % (layout.kodeSize - 0x200)), true);
+  }
   for (let off = 128; off < 224; off += 2) view.setUint16(off, biasedWord(rand, layout), true);
   for (let off = 224; off < 256; off++) regs[off] = rand() % 3 === 0 ? rand() % 32 : rand() & 0xff;
   return regs;
@@ -137,6 +142,35 @@ export function operandWordArb(layout: Layout): fc.Arbitrary<number> {
     { arbitrary: fc.constant(layout.kodeBase >>> 16), weight: 1 },
     { arbitrary: fc.integer({ min: 0, max: 31 }), weight: 1 },
     { arbitrary: fc.integer({ min: 0, max: 0xffff }), weight: 1 },
+  );
+}
+
+/**
+ * `count` operand words: mostly independent words (`operandWordArb`), sometimes a stream of
+ * small DWORDs (low word below a quarter of the kode size, high word 0) at either word
+ * alignment, after zero to two DWORD register words. Addressing modes that add a register and
+ * one or two DWORD operands ([reg+mem+off]) only stay inside the kode block with such
+ * streams; with independent words almost all of their cases fault.
+ */
+export function operandsArb(layout: Layout, count: number): fc.Arbitrary<number[]> {
+  const independent = fc.array(operandWordArb(layout), { minLength: count, maxLength: count });
+  const smallDword = fc.integer({ min: 0, max: layout.kodeSize >>> 2 });
+  const dwordReg = fc.integer({ min: 0, max: 31 }).map((i) => i * 4);
+  const dwords = (skip: number): fc.Arbitrary<number[]> =>
+    fc
+      .tuple(
+        fc.array(dwordReg, { minLength: skip, maxLength: skip }),
+        fc.array(smallDword, { minLength: count, maxLength: count }),
+      )
+      .map(([head, lows]) => [
+        ...head,
+        ...lows.slice(0, count - skip).map((lo, i) => (i % 2 === 0 ? lo : 0)),
+      ]);
+  return fc.oneof(
+    { arbitrary: independent, weight: 3 },
+    { arbitrary: dwords(0), weight: 1 },
+    { arbitrary: dwords(1), weight: 1 },
+    { arbitrary: dwords(2), weight: 1 },
   );
 }
 
@@ -349,7 +383,7 @@ export function instructionCaseArb(
 ): fc.Arbitrary<InstructionCase> {
   return fc.record({
     opcode: opcodeArb,
-    operands: fc.array(operandWordArb(layout), { minLength: 12, maxLength: 12 }),
+    operands: operandsArb(layout, 12),
     pcOffset: fc.integer({ min: 0x20, max: (layout.kodeSize - 0x80) / 2 }).map((i) => i * 2),
     signedMath: fc.constantFrom(0, 1),
     result: resultArb,

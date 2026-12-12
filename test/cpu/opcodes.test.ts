@@ -29,6 +29,9 @@ function expectSomeValid(label: string, stats: { valid: number; discarded: numbe
   expect(stats.valid, `all ${stats.discarded} generated cases faulted`).toBeGreaterThan(0);
 }
 
+/** Main ops whose low byte holds addressing-mode / sub-function bits instead of a register. */
+const MODE_BYTE_OPS = new Set([0x56, 0x57, 0xfb]);
+
 describe.skipIf(!cases || !ref)("KCPU vs. reference ExecKE", () => {
   if (!cases || !ref) return;
 
@@ -50,7 +53,9 @@ describe.skipIf(!cases || !ref)("KCPU vs. reference ExecKE", () => {
         it.skipIf(!table[code])(label, () => {
           const opcodeArb =
             prefix < 0
-              ? regOffsetArb.map((dr) => (code << 8) | dr) // main op: low byte is dr
+              ? (MODE_BYTE_OPS.has(code) ? fc.integer({ min: 0, max: 255 }) : regOffsetArb).map(
+                  (low) => (code << 8) | low, // main op: low byte is dr (or mode bits)
+                )
               : fc.constant((prefix << 8) | code); // sub-op of 0xFE / 0xFF
           const nanEquivalent = prefix === 0xfe && FLOAT_OPS.has(code);
           expectSomeValid(label, fuzzInstructions(ref, opcodeArb, { nanEquivalent }));
