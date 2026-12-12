@@ -147,7 +147,18 @@ const SYS_REF_CASES_STRING_MEM = [
   "SYS_MEMSET400",
   "SYS_MEMCMP00",
 ];
-const SYS_REF_CASES_FILES: string[] = [];
+const SYS_REF_CASES_FILES = [
+  "SYS_FILESIZE",
+  "SYS_FOPEN",
+  "SYS_FEOF",
+  "SYS_FREAD",
+  "SYS_FWRITE",
+  "SYS_FSEEK",
+  "SYS_FCLOSE",
+  "SYS_FFINDCLOSE",
+  "SYS_DELETE",
+  "SYS_DELFOLDER",
+];
 const SYS_REF_CASES_GRAPHICS: string[] = [];
 const SYS_REF_CASES_SYSTEM: string[] = [];
 const SYS_REF_CASES = [

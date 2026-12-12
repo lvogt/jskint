@@ -18,6 +18,20 @@ void *memmove(void *d, const void *s, size_t n);
 
 /* ---- files, memory, printing (src/core/sys/files.ts) ---- */
 
+#ifndef DIR_GAME
+#define DIR_GAME 0
+#endif
+DWORD Kopen(char *fname, int oflags, BYTE dir);
+DWORD Kseek(DWORD fhandle, DWORD foffset, int origin);
+void Kclose(DWORD fhandle);
+DWORD Kstat(char *fname, BYTE dir, DWORD *modtim, BYTE *filtyp);
+DWORD Keof(DWORD fhandle);
+DWORD Kread(DWORD fhandle, BYTE *pMem, DWORD numbytes);
+DWORD Kwrite(DWORD fhandle, BYTE *pMem, DWORD numbytes);
+void Kfindclose();
+void Kdelete(char *fname, BYTE dir);
+void KDelFolder(char *fname);
+
 /* ---- graphics and text (src/core/sys/graphics.ts) ---- */
 
 /* ---- system (src/core/sys/system.ts) ---- */

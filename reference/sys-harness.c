@@ -89,6 +89,26 @@ void SystemMessage(char *msg) { (void)msg; }
 
 /* ---- files, memory, printing (src/core/sys/files.ts): globals and stubs ---- */
 
+/*
+ * Stand-ins for main.c's file functions on an empty file system (no file exists, no handle is
+ * open): they give what the originals give then, so the differential test compares the
+ * register and memory handling of the cases only. Kread / Kwrite return 0 for a count of 0
+ * without looking at the handle, as the originals do.
+ */
+DWORD Kopen(char *fname, int oflags, BYTE dir) { (void)fname; (void)oflags; (void)dir; return 0xFFFFFFFF; }
+DWORD Kseek(DWORD fh, DWORD off, int origin) { (void)fh; (void)off; (void)origin; return 0xFFFFFFFF; }
+void Kclose(DWORD fh) { (void)fh; }
+DWORD Kstat(char *fname, BYTE dir, DWORD *modtim, BYTE *filtyp) {
+  (void)fname; (void)dir; (void)modtim; (void)filtyp;
+  return 0xFFFFFFFF;
+}
+DWORD Keof(DWORD fh) { (void)fh; return 0xFFFFFFFF; }
+DWORD Kread(DWORD fh, BYTE *p, DWORD n) { (void)fh; (void)p; return n ? 0xFFFFFFFF : 0; }
+DWORD Kwrite(DWORD fh, BYTE *p, DWORD n) { (void)fh; (void)p; return n ? 0xFFFFFFFF : 0; }
+void Kfindclose() {}
+void Kdelete(char *fname, BYTE dir) { (void)fname; (void)dir; }
+void KDelFolder(char *fname) { (void)fname; }
+
 /* ---- graphics and text (src/core/sys/graphics.ts): globals and stubs ---- */
 
 /* ---- system (src/core/sys/system.ts): globals and stubs ---- */
