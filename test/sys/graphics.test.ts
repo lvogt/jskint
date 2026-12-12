@@ -457,8 +457,18 @@ describe("window and screen", () => {
     ]);
     dwords(env, { [REG_15]: 1 });
     env.call(SYS_SETWINDOWPOS);
-    expect(env.host.windowPos().x).toBe(-5);
+    expect(env.host.windowPos()?.x).toBe(-5);
     expect(env.warnings).toEqual([]);
+  });
+
+  it("sets only SW_SHOWNORMAL (and zeros) before the window exists", () => {
+    const env = createTestEnv();
+    env.host.window = null;
+    dwords(env, { [REG_15]: 1, [REG_14]: 2, [REG_13]: 3, [REG_12]: 4, [REG_11]: 5 });
+    env.call(SYS_GETWINDOWPOS);
+    expect([REG_15, REG_14, REG_13, REG_12, REG_11].map((r) => env.cpu.getRegU32(r))).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
   });
 
   it("suspends the program when the host asks to present", () => {

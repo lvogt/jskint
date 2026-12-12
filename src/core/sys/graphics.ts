@@ -22,9 +22,10 @@
  *   `pFontTable`) throws HandleFault; without a loaded `fonts` file the text functions
  *   throw `GfxError`.
  * - SYS_SETWINDOWPOS does nothing (a page cannot move its window); SYS_GETWINDOWPOS and
- *   SYS_GETSCREENSIZE report what `env.host` says (unverified: C's `hWndMain` is assumed to
- *   exist, i.e. the `hWndMain == NULL` / `GetMonitorInfo` failure paths with their stale
- *   globals are not reproduced).
+ *   SYS_GETSCREENSIZE report what `env.host` says. Before the window exists (start-up, until
+ *   CreateWindow) C's KINT_GetWindowPos sets only R11 = SW_SHOWNORMAL; R12-R15 get
+ *   uninitialized locals, here 0. The `GetMonitorInfo` failure path with its stale globals
+ *   is not reproduced.
  * - SYS_FLUSHSCREEN: `host.flushScreen()`, the host presents and resumes the program (not in
  *   a run nested by SYS_MSGKE etc., which cannot be suspended: see `cpu.canSuspend`).
  */
@@ -107,6 +108,7 @@ import { GfxError, setupBMD } from "../gfx/gfx.ts";
 import { loadJPEG } from "../gfx/jpeg.ts";
 import { HandleFault, memblkBase, memblkPtr } from "./args.ts";
 import type { SysGroup } from "./env.ts";
+import { SW_SHOWNORMAL } from "./host.ts";
 
 /** C `MAXFONTS`: the size of the BEGTEXT / ENDTEXT stack. */
 const MAXFONTS = 100;
@@ -281,7 +283,8 @@ export const graphicsSysFuncs: SysGroup = ({ cpu, gfx, files, jpeg, host }) => {
       cpu.setRegU32(REG_15, handle);
     },
     [SYS_GETWINDOWPOS]: () => {
-      const pos = host.windowPos();
+      // no window yet: C sets only R11 and copies uninitialized locals into R12-R15
+      const pos = host.windowPos() ?? { x: 0, y: 0, w: 0, h: 0, showCmd: SW_SHOWNORMAL };
       cpu.setRegU32(REG_15, pos.x);
       cpu.setRegU32(REG_14, pos.y);
       cpu.setRegU32(REG_13, pos.w);

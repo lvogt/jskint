@@ -70,8 +70,11 @@ export interface Host {
   /** KCaptureMouse: SetCapture / ReleaseCapture (pointer events outside the window). */
   captureMouse(capture: boolean): void;
 
-  /** KINT_GetWindowPos (SYS_SETWINDOWPOS is ignored: a page cannot move its window). */
-  windowPos(): WindowPos;
+  /**
+   * KINT_GetWindowPos (SYS_SETWINDOWPOS is ignored: a page cannot move its window). Null
+   * while the window does not exist yet (C: `hWndMain == NULL` until CreateWindow).
+   */
+  windowPos(): WindowPos | null;
 
   /** SYS_GETSCREENSIZE: the size of the physical screen (C: GetMonitorInfo). */
   screenSize(): { w: number; h: number };
@@ -136,7 +139,7 @@ export class NullHost implements Host {
   readonly messages: string[] = [];
   music = false;
   screen = { w: 1024, h: 768 };
-  window: WindowPos = { x: 0, y: 0, w: 800, h: 600, showCmd: SW_SHOWNORMAL };
+  window: WindowPos | null = { x: 0, y: 0, w: 800, h: 600, showCmd: SW_SHOWNORMAL };
 
   ticks(): number {
     return this.time >>> 0;
@@ -168,8 +171,8 @@ export class NullHost implements Host {
     this.captured = capture;
   }
 
-  windowPos(): WindowPos {
-    return { ...this.window };
+  windowPos(): WindowPos | null {
+    return this.window && { ...this.window };
   }
 
   screenSize(): { w: number; h: number } {

@@ -19,6 +19,7 @@
  * - Load failures show C's messages through `host.systemMessage`, except where C shows none
  *   (a file shorter than its header says).
  */
+import type { AddressSpace } from "../address-space.ts";
 import {
   DIR_GAME,
   KHDR_BEGIN_STARTUP,
@@ -38,12 +39,53 @@ import {
 } from "../constants.ts";
 import { type KE, KELoadError, loadKE } from "../ke.ts";
 import { sendMsgKE } from "../ke-msg.ts";
-import { getFileName } from "../vfs/kfiles.ts";
+import { getFileName, type KFiles } from "../vfs/kfiles.ts";
 import { HandleFault, memblkPtr } from "./args.ts";
 import type { SysGroup } from "./env.ts";
+import type { Host } from "./host.ts";
 
 /** Size of the .KE header LoadKEFile reads first. */
 const KE_HEADER = 20;
+
+/**
+ * LoadKEFile(name, pKE) (pmach.c): reads the .KE from the game folder and maps it into
+ * `space`; null where C returns FALSE (after its SystemMessage, if it shows one). Used for the
+ * main .KE at start-up and by SYS_LOADKE.
+ */
+export function loadKEFile(
+  files: KFiles,
+  space: AddressSpace,
+  host: Pick<Host, "systemMessage">,
+  name: string,
+): KE | null {
+  const fd = files.open(name, O_RDBIN, DIR_GAME);
+  if (fd === -1) {
+    host.systemMessage(".KE file not found");
+    return null;
+  }
+  const size = files.seek(fd, 0, SEEK_END);
+  files.seek(fd, 0, SEEK_SET);
+  const data = new Uint8Array(Math.max(0, size));
+  const read = files.read(fd, data);
+  files.close(fd);
+  let ke: KE;
+  try {
+    ke = loadKE(data.subarray(0, Math.max(0, read)), name);
+  } catch (error) {
+    if (!(error instanceof KELoadError)) throw error;
+    // C reads the rest of a short file without a message
+    if (read >= KE_HEADER && error.message === "Error reading .KE file") return null;
+    host.systemMessage(error.message);
+    return null;
+  }
+  try {
+    ke.base = space.map(ke.mem);
+  } catch {
+    host.systemMessage("Error allocating .KE memory");
+    return null;
+  }
+  return ke;
+}
 
 export const keSysFuncs: SysGroup = (env) => {
   const { cpu, files, host } = env;
@@ -98,43 +140,12 @@ export const keSysFuncs: SysGroup = (env) => {
     return ke;
   };
 
-  /** LoadKEFile(name, pKE): the .KE mapped into the address space, or null (C: FALSE). */
-  const loadKEFile = (name: string): KE | null => {
-    const fd = files.open(name, O_RDBIN, DIR_GAME);
-    if (fd === -1) {
-      host.systemMessage(".KE file not found");
-      return null;
-    }
-    const size = files.seek(fd, 0, SEEK_END);
-    files.seek(fd, 0, SEEK_SET);
-    const data = new Uint8Array(Math.max(0, size));
-    const read = files.read(fd, data);
-    files.close(fd);
-    let ke: KE;
-    try {
-      ke = loadKE(data.subarray(0, Math.max(0, read)), name);
-    } catch (error) {
-      if (!(error instanceof KELoadError)) throw error;
-      // C reads the rest of a short file without a message
-      if (read >= KE_HEADER && error.message === "Error reading .KE file") return null;
-      host.systemMessage(error.message);
-      return null;
-    }
-    try {
-      ke.base = space.map(ke.mem);
-    } catch {
-      host.systemMessage("Error allocating .KE memory");
-      return null;
-    }
-    return ke;
-  };
-
   return {
     [SYS_LOADKE]: (ke) => {
       unmapRetired();
       const name = getFileName(space.getCString(memblkPtr(cpu, REG_95, REG_15)));
       if (name === null) throw new KELoadError("Invalid .KE file name (C: NULL name)");
-      const loaded = loadKEFile(`${name}.ke`);
+      const loaded = loadKEFile(files, space, host, `${name}.ke`);
       if (!loaded) {
         cpu.setRegU32(REG_12, 0);
         return;
