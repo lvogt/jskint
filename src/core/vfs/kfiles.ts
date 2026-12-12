@@ -263,7 +263,7 @@ export class KFiles {
     return count;
   }
 
-  /** Port of Kwrite: count written or -1. */
+  /** Port of Kwrite: count written or -1 (also when the file would exceed MAX_FILE_SIZE). */
   write(fd: number, src: Uint8Array): number {
     const open = this.#open.get(fd);
     if (!open?.writable) {
@@ -275,7 +275,9 @@ export class KFiles {
     if (open.append) {
       open.position = open.file.size;
     }
-    open.file.write(open.position, src);
+    if (open.file.write(open.position, src) < 0) {
+      return -1;
+    }
     open.position += src.length;
     return src.length;
   }

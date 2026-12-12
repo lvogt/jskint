@@ -19,7 +19,7 @@ import {
   SEEK_SET,
 } from "../constants.ts";
 import { A_ARCH, A_SUBDIR, getFileName, KFiles } from "./kfiles.ts";
-import { MemFS } from "./memfs.ts";
+import { MAX_FILE_SIZE, MemFS } from "./memfs.ts";
 
 const enc = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 const dec = (b: Uint8Array | null): string | null => b && String.fromCharCode(...b);
@@ -217,6 +217,21 @@ describe("seek, read, write, eof", () => {
       expect(k.eof(bad)).toBe(-1);
     }
     k.close(99);
+  });
+
+  it("fails a write that would grow a file beyond MAX_FILE_SIZE, like a full disk", () => {
+    const fd = k.open("F", O_WRBINNEW, DIR_GAME);
+    k.write(fd, enc("abc"));
+    expect(k.seek(fd, 0x7ffffff0, SEEK_SET)).toBe(0x7ffffff0);
+    expect(k.write(fd, enc("x"))).toBe(-1);
+    expect(k.seek(fd, 0, SEEK_CUR)).toBe(0x7ffffff0); // position unchanged
+    expect(k.seek(fd, MAX_FILE_SIZE - 1, SEEK_SET)).toBe(MAX_FILE_SIZE - 1);
+    expect(k.write(fd, enc("yz"))).toBe(-1);
+    expect(k.write(fd, enc("y"))).toBe(1); // exactly MAX_FILE_SIZE is allowed
+    k.seek(fd, 1, SEEK_SET);
+    expect(k.write(fd, enc("B"))).toBe(1); // overwriting inside a full-size file still works
+    k.close(fd);
+    expect(userData.readFile("BAKER/F")?.length).toBe(MAX_FILE_SIZE);
   });
 });
 

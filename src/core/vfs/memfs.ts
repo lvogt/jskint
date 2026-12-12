@@ -305,6 +305,12 @@ export class MemFS {
 }
 
 /**
+ * Largest size a write through a FileHandle may give a file. Files live in memory, and a K
+ * program that seeks far past the end and writes would otherwise allocate up to 2 GB.
+ */
+export const MAX_FILE_SIZE = 64 * 1024 * 1024;
+
+/**
  * Positioned access to one file's contents. Stays usable (detached) if the file is removed
  * from the tree while open.
  */
@@ -334,9 +340,15 @@ export class FileHandle {
     return count;
   }
 
-  /** Writes `src` at `position`, zero-filling any gap after the current end. */
+  /**
+   * Writes `src` at `position`, zero-filling any gap after the current end. Returns -1 and
+   * writes nothing if the file would grow beyond MAX_FILE_SIZE (like a full disk).
+   */
   write(position: number, src: Uint8Array): number {
     const end = position + src.length;
+    if (end > MAX_FILE_SIZE) {
+      return -1;
+    }
     this.#reserve(end);
     const node = this.#node;
     if (position > node.size) {
