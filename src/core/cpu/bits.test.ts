@@ -8,6 +8,8 @@ import {
   f32BitsToF64Bits,
   f64Arith,
   f64BitsToF32Bits,
+  truncToI32Bits,
+  truncToI64Bits,
 } from "./bits.ts";
 
 // Expected values follow the x86 SSE rules (Intel SDM vol. 1, 4.8.3.5 "Operating on SNaNs and
@@ -59,5 +61,33 @@ describe("float <-> double conversion", () => {
     expect(f32BitsToF64Bits(0xff812345)).toBe(0xfff82468a0000000n);
     expect(f64BitsToF32Bits(0xfff82468a0000000n)).toBe(0xffc12345);
     expect(f64BitsToF32Bits(0x7ff0000000000001n)).toBe(0x7fc00000); // low payload bits lost
+  });
+});
+
+describe("x86 float -> integer conversion", () => {
+  it("truncates towards zero into 32 bits", () => {
+    expect(truncToI32Bits(-1.9)).toBe(0xffffffff);
+    expect(truncToI32Bits(-0)).toBe(0);
+    expect(truncToI32Bits(2147483647.9)).toBe(0x7fffffff);
+    expect(truncToI32Bits(-2147483648.9)).toBe(0x80000000);
+  });
+
+  it("gives the integer indefinite for NaN and out-of-range values", () => {
+    for (const v of [NaN, Infinity, -Infinity, 2147483648, -2147483649, 1e20]) {
+      expect(truncToI32Bits(v)).toBe(0x80000000);
+    }
+  });
+
+  it("truncates towards zero into 64 bits", () => {
+    expect(truncToI64Bits(-1.5)).toBe(0xffffffffffffffffn);
+    expect(truncToI64Bits(2 ** 53 + 2)).toBe(2n ** 53n + 2n);
+    expect(truncToI64Bits(-(2 ** 63))).toBe(0x8000000000000000n);
+    expect(truncToI64Bits(2 ** 63 - 1024)).toBe(0x7ffffffffffffc00n); // largest double below
+  });
+
+  it("gives the 64-bit integer indefinite for NaN and out-of-range values", () => {
+    for (const v of [NaN, Infinity, -Infinity, 2 ** 63, -(2 ** 64), 1e300]) {
+      expect(truncToI64Bits(v)).toBe(0x8000000000000000n);
+    }
   });
 });
