@@ -86,6 +86,13 @@ are in `ops/shared.ts`. Fall-through between cases: share the code via a helper.
 Handlers may deviate from a literal translation for speed when the result is provably the
 same bytes, and the differential tests still compare against the C reference:
 
+- **Instruction fetch:** `KCPU.loop` reads opcodes straight from the running .KE's
+  `ke.mem.view` (captured when the loop starts) while `pc - kode` lies inside it, and only
+  otherwise from `AddressSpace`. That is the same byte only while (1) `ke.mem` stays mapped at
+  `ke.base` for the whole run, (2) `cpu.kode === ke.base` (nested `exec()` restores it) and (3)
+  the block is never replaced or resized while it runs. Syscalls that load, unload or remap
+  .KE blocks (step 7) must keep this: unloading the running .KE (a use-after-free in C) has to
+  be refused or deferred, never done by unmapping under the loop.
 - **Memory:** go through `AddressSpace` (it caches the recently used block). For bulk
   operations, `space.locate(addr, len)` resolves the block once; fall back to the checked
   single accesses when it returns -1, so faults happen where C's accesses would.
