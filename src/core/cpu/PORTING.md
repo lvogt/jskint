@@ -75,6 +75,13 @@ these edge cases are discarded). Sign flips of a value held as bits: XOR the sig
 negation of a NaN need not preserve the payload). `KFadd` … → `kfAdd` … in `kfloat.ts`, on
 bit patterns.
 
+**NaN results are an assumption.** Native float/double ops (`f32Arith` / `f64Arith` in
+`bits.ts`) follow x86 SSE rules: a NaN operand comes back quieted, the first one if both are
+NaN, and invalid operations give the negative default NaN. The original's compiler may have
+used x87 instead, which can pick another NaN payload or sign; the wasm reference can't tell
+(it swaps commutative operands, so NaN results are compared only as "some NaN"). Not
+verified against the Windows build; it only matters for programs that inspect NaN bits.
+
 **Control flow.** `goto` targets inside one file become local helper functions; `ijmp`/`kjmp`
 are in `ops/shared.ts`. Fall-through between cases: share the code via a helper. Nested
 `switch` statements stay inside the handler (no `default` means "do nothing"). HALT/TERM set

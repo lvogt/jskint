@@ -32,6 +32,7 @@ export function f64ToU64(value: number): bigint {
 // x86 (SSE) NaN rules, applied on bit patterns so results don't depend on how the JS engine
 // treats NaN payloads: a NaN operand is returned quieted (the first one if both are NaN), an
 // invalid operation (0*inf, inf-inf, 0/0) gives the "default NaN" with the sign bit set.
+// Not verified against the original Windows build (see PORTING.md, "NaN results").
 
 const F32_QUIET = 0x00400000;
 const F32_DEFAULT_NAN = 0xffc00000;
