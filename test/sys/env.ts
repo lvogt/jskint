@@ -1,5 +1,5 @@
-// A SysEnv for tests: one .KE block (R0) and two memblks (R1, R2) mapped in a fresh address
-// space, a NullHost, an empty game install and collected warnings.
+// A SysEnv for tests: a .KE block (R0) and memblks (R1, R2, any more unassigned) mapped in a
+// fresh address space, a NullHost, an empty game install and collected warnings.
 import { AddressSpace } from "../../src/core/address-space.ts";
 import { REG_0, REG_1, REG_2 } from "../../src/core/constants.ts";
 import { KCPU } from "../../src/core/cpu/cpu.ts";
@@ -15,21 +15,26 @@ import { MemFS } from "../../src/core/vfs/memfs.ts";
 export interface TestEnv extends SysEnv {
   readonly host: NullHost;
   readonly ke: KE;
-  /** The memblks R1 and R2 point to. */
-  readonly r1: KMemory;
-  readonly r2: KMemory;
+  /** The mapped blocks: 0 is the .KE (R0), 1 and 2 are R1's and R2's memblks. */
+  readonly mems: readonly KMemory[];
   readonly warnings: string[];
   /** Runs SysFunc `fn` for the .KE (as the 0xFA opcode does). */
   call(fn: number): void;
 }
 
+/**
+ * `bases`: where to map the blocks (64 KiB-aligned; default: the lowest free addresses, three
+ * blocks). R0, R1 and R2 point to the first three.
+ */
 export function createTestEnv(
-  options: { blockSize?: number; bases?: readonly [number, number, number] } = {},
+  options: { blockSize?: number; bases?: readonly number[] } = {},
 ): TestEnv {
   const size = options.blockSize ?? 0x1000;
+  const bases = options.bases ?? [undefined, undefined, undefined];
   const space = new AddressSpace();
   const cpu = new KCPU(space);
-  const mem = new KMemory(size);
+  const mems = bases.map(() => new KMemory(size));
+  const mem = mems[0] ?? new KMemory(size);
   const ke = new KE({
     name: "main.ke",
     mem,
@@ -38,12 +43,11 @@ export function createTestEnv(
     codeSize: size,
     stackBase: size,
   });
-  const r1 = new KMemory(size);
-  const r2 = new KMemory(size);
-  ke.base = space.map(mem, options.bases?.[0]);
+  const mapped = mems.map((m, i) => space.map(m, bases[i]));
+  ke.base = mapped[0] ?? 0;
   cpu.setRegU32(REG_0, ke.base);
-  cpu.setRegU32(REG_1, space.map(r1, options.bases?.[1]));
-  cpu.setRegU32(REG_2, space.map(r2, options.bases?.[2]));
+  cpu.setRegU32(REG_1, mapped[1] ?? 0);
+  cpu.setRegU32(REG_2, mapped[2] ?? 0);
   cpu.mainKE = ke;
   const install = new MemFS();
   install.mkdir(["GAME"]);
@@ -57,8 +61,7 @@ export function createTestEnv(
       warnings.push(message);
     },
     ke,
-    r1,
-    r2,
+    mems,
     warnings,
     call: (fn: number) => {
       sysFunc(cpu, ke, fn);

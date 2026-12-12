@@ -1,0 +1,102 @@
+/*
+ * WebAssembly harness around cases of the original KINT SysFunc() (pmach.c), used as the
+ * reference in the SysFunc differential tests (test/sys). Only this harness is part of the
+ * repository; the SysFunc cases listed in scripts/build-reference.ts are extracted from a
+ * local copy of the KINT sources at build time (reference/build/sys-src.c).
+ *
+ * Memory model: four 64 KiB blocks at 64 KiB-aligned addresses. Block 0 is the running .KE
+ * (pKE->pKode); the tests point R0, R1 and R2 into the blocks and map memory of the same
+ * size at the same addresses on the TypeScript side, so pointers mean the same on both.
+ *
+ * The C library functions follow what the port assumes of msvcrt.dll (kint.exe's runtime,
+ * see src/core/sys/cmem.ts): memcpy behaves like memmove, strcmp / _stricmp return -1, 0
+ * or 1, _stricmp folds only A-Z (the "C" locale).
+ */
+#include "main.h"
+#include "pmach.h"
+#include "sys.h"
+
+#define EXPORT(name) __attribute__((export_name(#name)))
+#define BLOCK_COUNT 4
+#define BLOCK_SIZE 0x10000
+
+BYTE Kregs[256];
+KE mainKE;
+
+static BYTE blocks[BLOCK_COUNT][BLOCK_SIZE] __attribute__((aligned(65536)));
+
+void *memmove(void *dst, const void *src, size_t n) {
+  BYTE *d = dst;
+  const BYTE *s = src;
+  if (d < s) {
+    while (n--) *d++ = *s++;
+  } else {
+    d += n;
+    s += n;
+    while (n--) *--d = *--s;
+  }
+  return dst;
+}
+
+void *memcpy(void *dst, const void *src, unsigned long n) { return memmove(dst, src, n); }
+
+void *memset(void *dst, int c, unsigned long n) {
+  BYTE *d = dst;
+  while (n--) *d++ = (BYTE)c;
+  return dst;
+}
+
+int memcmp(const void *a, const void *b, size_t n) {
+  const BYTE *x = a, *y = b;
+  for (; n--; x++, y++) {
+    if (*x != *y) return *x < *y ? -1 : 1;
+  }
+  return 0;
+}
+
+size_t strlen(const char *s) {
+  const char *p = s;
+  while (*p) p++;
+  return (size_t)(p - s);
+}
+
+char *strcpy(char *d, const char *s) {
+  memmove(d, s, strlen(s) + 1);
+  return d;
+}
+
+char *strcat(char *d, const char *s) {
+  memmove(d + strlen(d), s, strlen(s) + 1);
+  return d;
+}
+
+static int compare(const char *a, const char *b, int fold) {
+  for (;; a++, b++) {
+    BYTE x = (BYTE)*a, y = (BYTE)*b;
+    if (fold) {
+      if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
+      if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
+    }
+    if (x != y) return x < y ? -1 : 1;
+    if (!x) return 0;
+  }
+}
+
+int strcmp(const char *a, const char *b) { return compare(a, b, 0); }
+int _stricmp(const char *a, const char *b) { return compare(a, b, 1); }
+
+void SystemMessage(char *msg) { (void)msg; }
+
+#include "sys-src.c"
+
+EXPORT(regs) BYTE *ref_regs(void) { return Kregs; }
+EXPORT(blocks) BYTE *ref_blocks(void) { return &blocks[0][0]; }
+EXPORT(blockCount) DWORD ref_block_count(void) { return BLOCK_COUNT; }
+EXPORT(blockSize) DWORD ref_block_size(void) { return BLOCK_SIZE; }
+
+/* Runs SysFunc `fn` for the .KE in block 0. */
+EXPORT(call) void ref_call(DWORD fn) {
+  mainKE.pKode = blocks[0];
+  mainKE.memlen = BLOCK_SIZE;
+  SysFunc(&mainKE, (WORD)fn);
+}

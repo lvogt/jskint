@@ -31,7 +31,7 @@ pnpm check        # typecheck + lint + format check + tests
 
 ## Reference CPU (differential tests)
 
-The CPU and the graphics functions are tested against the original C compiled to WebAssembly. Build it
+The CPU, the graphics functions and the SysFuncs are tested against the original C compiled to WebAssembly. Build it
 locally from the original KINT 5.0 source archive (needs `clang` and `wasm-ld`):
 
 ```sh
@@ -39,9 +39,9 @@ mkdir -p vendor/kint50 && unzip ~/mskint50.zip -d vendor/kint50   # once
 pnpm build:reference          # or: pnpm build:reference <mskint50.zip | archive dir>
 ```
 
-The output (`kcpu-ref.wasm`, `gfx-ref.wasm`) lands in `reference/build/` (gitignored). Tests that need it are skipped when
+The output (`kcpu-ref.wasm`, `gfx-ref.wasm`, `sys-ref.wasm`) lands in `reference/build/` (gitignored). Tests that need it are skipped when
 it is missing, so a green run may have compared nothing: `REQUIRE_REFERENCE=1 pnpm test` fails instead (use it whenever the
-reference is built, e.g. before merging CPU or graphics work).
+reference is built, e.g. before merging CPU, graphics or SysFunc work).
 
 ## Game files (optional tests)
 
