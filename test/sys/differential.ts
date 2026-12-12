@@ -61,6 +61,12 @@ export function memblkAddress(c: SysCase, sel: number, off: number): number | nu
 export interface FuzzOptions {
   /** Adjusts a random case (e.g. makes two strings equal) before it runs. */
   prepare?: (c: SysCase, r: Rng) => void;
+  /** Sets up state both sides share (files ...) after `prepare`, before the case runs. */
+  beforeCase?: (env: TestEnv, ref: RefSys, r: Rng) => void;
+  /** Extra state to compare after a case; returns the differences found. */
+  afterCase?: (env: TestEnv, ref: RefSys) => string[];
+  /** Called when a case was thrown away (a fault on either side) to resynchronise the state. */
+  onDiscard?: (env: TestEnv, ref: RefSys) => void;
   runs?: number;
 }
 
@@ -151,6 +157,7 @@ export function fuzzSysFunc(ref: RefSys, fn: number, options: FuzzOptions = {}):
     const c = randomCase(r, ref.bases, ref.blockSize);
     options.prepare?.(c, r);
 
+    options.beforeCase?.(env, ref, r);
     env.cpu.regBytes.set(c.regs);
     env.mems.forEach((m, i) => {
       m.bytes.set(c.blocks[i] ?? new Uint8Array(0));
@@ -158,7 +165,10 @@ export function fuzzSysFunc(ref: RefSys, fn: number, options: FuzzOptions = {}):
     try {
       env.call(fn);
     } catch (error) {
-      if (isFault(error)) continue;
+      if (isFault(error)) {
+        options.onDiscard?.(env, ref);
+        continue;
+      }
       throw error;
     }
 
@@ -169,7 +179,10 @@ export function fuzzSysFunc(ref: RefSys, fn: number, options: FuzzOptions = {}):
     try {
       ref.call(fn);
     } catch (error) {
-      if (error instanceof WebAssembly.RuntimeError) continue;
+      if (error instanceof WebAssembly.RuntimeError) {
+        options.onDiscard?.(env, ref);
+        continue;
+      }
       throw error;
     }
     compared++;
@@ -183,6 +196,7 @@ export function fuzzSysFunc(ref: RefSys, fn: number, options: FuzzOptions = {}):
       if (!equalBytes(m.bytes, cBlock))
         problems.push(`block ${String(i)}: ${firstDiffs(m.bytes, cBlock)}`);
     });
+    problems.push(...(options.afterCase?.(env, ref) ?? []));
     if (problems.length > 0) {
       throw new Error(
         `${describeCase(fn, c, seed)} (run ${String(run)})\n  ${problems.join("\n  ")}`,

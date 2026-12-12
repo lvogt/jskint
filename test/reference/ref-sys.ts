@@ -16,6 +16,12 @@ interface SysExports {
   blockCount(): number;
   blockSize(): number;
   call(fn: number): void;
+  // system group: the in-memory file and the bump allocator of the INI cases
+  heapReset(): void;
+  fileData(): number;
+  fileLength(): number;
+  fileExists(): number;
+  setFile(length: number, exists: number): void;
 }
 
 export class RefSys {
@@ -46,11 +52,42 @@ export class RefSys {
     return new Uint8Array(this.exports.memory.buffer, this.bases[i], this.blockSize);
   }
 
+  /** The file of the INI cases (the one in-memory file of the harness, any name). */
+  readonly file: RefFile = {
+    get: () =>
+      this.exports.fileExists() === 0
+        ? null
+        : new Uint8Array(
+            this.exports.memory.buffer,
+            this.exports.fileData(),
+            this.exports.fileLength(),
+          ).slice(),
+    set: (content) => {
+      if (content) {
+        new Uint8Array(this.exports.memory.buffer, this.exports.fileData(), content.length).set(
+          content,
+        );
+      }
+      this.exports.setFile(content?.length ?? 0, content ? 1 : 0);
+    },
+  };
+
+  /** Frees everything the C code malloc'd (the heap is a bump allocator). */
+  heapReset(): void {
+    this.exports.heapReset();
+  }
+
   /** Runs SysFunc `fn` for the .KE in block 0. */
   call(fn: number): void {
     this.exports.__stack_pointer.value = this.stackPointer;
     this.exports.call(fn);
   }
+}
+
+/** The in-memory file the INI functions' Kopen/Kread/Kwrite stubs work on (null: none). */
+export interface RefFile {
+  get(): Uint8Array | null;
+  set(content: Uint8Array | null): void;
 }
 
 let module: WebAssembly.Module | undefined;

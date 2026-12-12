@@ -36,4 +36,45 @@ void KDelFolder(char *fname);
 
 /* ---- system (src/core/sys/system.ts) ---- */
 
+#define O_RDBIN 0x8000
+#define O_WRBINNEW 0x8302
+#define DIR_GAME 0
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
+#define GMEM_MOVEABLE 2
+#define CF_TEXT 1
+
+typedef void *HGLOBAL;
+typedef void *LPVOID;
+typedef void *HWND;
+
+extern char AppDataPath[], PgmPath[], OSctrl_cmdSTR[];
+extern HWND hWndMain;
+
+void *malloc(size_t n);
+void free(void *p);
+int sprintf(char *d, const char *fmt, ...);
+int strnicmp(const char *a, const char *b, size_t n);
+int toupper(int c);
+double sin(double x);
+double cos(double x);
+double asin(double x);
+double acos(double x);
+
+int GetSystemEOL(BYTE *p);
+DWORD KGetOSversion(BYTE *p);
+BOOL KeyMsg(DWORD *cmd, DWORD *arg1, DWORD *arg2, DWORD *arg3);
+
+HGLOBAL GlobalAlloc(unsigned flags, size_t n);
+LPVOID GlobalLock(HGLOBAL h);
+int GlobalUnlock(HGLOBAL h);
+size_t GlobalSize(HGLOBAL h);
+BOOL OpenClipboard(HWND w);
+BOOL EmptyClipboard(void);
+void *SetClipboardData(unsigned fmt, HGLOBAL h);
+BOOL CloseClipboard(void);
+BOOL IsClipboardFormatAvailable(unsigned fmt);
+HGLOBAL GetClipboardData(unsigned fmt);
+
 #endif
