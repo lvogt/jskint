@@ -6,15 +6,19 @@ WebAssembly (`test/gfx`, see below).
 
 ## Structure
 
-| File        | C source                                                                             |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `bitmap.ts` | `BMB` (Main.h), `CreateBMB`, and the platform-free parts of SYS_ORIENTBM/CLIP        |
-| `gfx.ts`    | pmach.c globals (`kBuf`, `AlphaBlendD/S`, `LineStyle`, `T*` transform), `SetupBMD/S` |
-| `blit.ts`   | `BltBMB`, `StretchBMB`, `CompressBMB`                                                |
-| `draw.ts`   | `PointBMB`, `LineBMB`, `RectBMB`, `OvalBMB`, `RectGradientBMB`                       |
-| `color.ts`  | `GrayBMB`, `ColorizeBMB`, the SYS_RGB2HSL / SYS_HSL2RGB formulas                     |
-| `bmp.ts`    | `LoadBMB`, `SaveBMB`, `CreateMaskBMB` (through `KFiles`)                             |
-| `font.ts`   | `fonts` file loading (SysStartup), `FitFont`, `TextSizeBMB`, `TextBMB`               |
+| File             | C source                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `bitmap.ts`      | `BMB` (Main.h), `CreateBMB`, and the platform-free parts of SYS_ORIENTBM/CLIP                       |
+| `gfx.ts`         | pmach.c globals (`kBuf`, `AlphaBlendD/S`, `LineStyle`, `T*` transform), `SetupBMD/S`                |
+| `blit.ts`        | `BltBMB`, `StretchBMB`, `CompressBMB`                                                               |
+| `draw.ts`        | `PointBMB`, `LineBMB`, `RectBMB`, `OvalBMB`, `RectGradientBMB`                                      |
+| `color.ts`       | `GrayBMB`, `ColorizeBMB`, the SYS_RGB2HSL / SYS_HSL2RGB formulas                                    |
+| `bmp.ts`         | `LoadBMB`, `SaveBMB`, `CreateMaskBMB` (through `KFiles`)                                            |
+| `font.ts`        | `fonts` file loading (SysStartup), `FitFont`, `TextSizeBMB`, `TextBMB`                              |
+| `registry.ts`    | `CreateBMB` / `DeleteBMB`, the `pbFirst` bitmap list and the handle table                           |
+| `jpeg.ts`        | `LoadJPEG` (the KINT wrapper of djpeg.c), `JpegDecoder`, `JpegCache`                                |
+| `sysfont.ts`     | `FitSysFont`, `InitSysFonts`, `FreeSysFonts`, `DrawSysFontText` (GDI replaced by `SysFontRenderer`) |
+| `sysfont-box.ts` | `BoxSysFontRenderer`, a deterministic stand-in renderer                                             |
 
 A `Bitmap` holds 24 bit pixels in B, G, R order (`bits`, `linelen` bytes per row, a multiple of 4) and an optional mask `and` (1 byte per pixel, 255 = transparent). Orientations
 (`BMO_*`, rotation/flip) are handled by `setupBMD/setupBMS`; drawing coordinates are logical.
@@ -35,6 +39,8 @@ reads give 0 (writes are dropped) where the C code would read neighbouring memor
 - `SetupBMD/S` throw `GfxError` for an invalid orientation (C: `SOerr()` message, then
   undefined behaviour). `LineBMB` returns early where the clip rectangle is inverted (C
   loops with a negative count and runs off the bitmap).
+- `CreateBMB` fails for bitmaps wider than 21845 pixels (WORD `linelen`, see "Bitmap
+  lifecycle"); bitmap handles are table entries, not pointers.
 - `LoadBMB` fails (null) for a bitmap height <= 0 or an info block smaller than the header
   (C: division by zero / garbage); palette indices beyond the stored palette read colour 0.
 - `RectGradientBMB` drops the unused `satmin/satmax/lightmin/lightmax` parameters.
@@ -48,14 +54,132 @@ stretch-Y case, which makes the mask lookup drift; `CurBackColor>=0` being alway
 out-of-range blend sums when `AlphaBlendD` > 255; the `SYS_CLIP` clamp of logical coordinates
 against the physical size; `LineBMB` consuming line-style bits only for plotted dots.
 
+## Bitmap lifecycle and handles
+
+`gfx.bitmaps` (`BitmapRegistry`) is main.c's `CreateBMB` / `DeleteBMB` and the `pbFirst` list.
+K programs hold bitmap handles as DWORDs (C: the `PBMB` pointer); the registry is the table
+behind them, for the step 7 syscalls:
+
+- `create(w, h, sysBM)` returns a `Bitmap` linked at the front of the list; `createHandle`
+  returns its handle (SYS_CREBM: R15 = handle, 0 on failure). `add(bitmap)` links a bitmap
+  made elsewhere (`loadBMB`, `loadJPEG`: C calls CreateBMB inside them) and returns the handle.
+- Handles are nonzero, handed out in increasing order and not reused soon (a stale handle does
+  not alias a newer bitmap). `get(handle)` returns `null` for 0 (the screen: pass it on as
+  `null` to the drawing functions, they use `gfx.kBuf`), the bitmap, or `undefined` for an
+  invalid or deleted handle; the syscall layer decides what to do (C: undefined behaviour).
+- `delete(bitmap)` / `deleteHandle(handle)` unlink (SYS_DELBM); `list()` is the list newest
+  first; `deleteAll()` is the loop of SysCleanup.
+- `sysBM = TRUE` (the screen and GDI work bitmaps; `CreateDIBSection`) creates an ordinary
+  framebuffer-backed `Bitmap`; only `isSystem()` remembers it.
+- `gfx.createScreen(w, h)` is the bitmap part of InitScreen (deletes the old `kBuf`, creates
+  a system bitmap, zero = black). `gfx.deleteBitmap()` also clears `kBuf` if the screen is
+  deleted (C: dangling pointer). The screen's size policy and presenting it stay with the
+  platform (step 8). The temporary bitmaps of `StretchBMB`/`CompressBMB` are not registered
+  (C links and unlinks them within the call, invisible to K).
+- Failure: sizes whose `linelen` does not fit a WORD (width > 21845; C wraps `linelen` and
+  corrupts memory) or that cannot be allocated return null / handle 0.
+
+## JPEG
+
+`loadJPEG(files, decoder, name, dir, registry?)` is `LoadJPEG` exactly: `Kopen(name,
+O_RDBIN, dir | DIR_LOSSY)` (KFiles appends ".JPG" outside the game folder), read the whole
+file, decode, `CreateBMB`, copy. djpeg.c's scanline loop reads the decoder's output as three
+bytes `b, g, r` and stores `r, g, b`: libjpeg's `JCS_RGB` output is R, G, B, so the bitmap
+(B, G, R in memory, like a DIB) gets the colours the right way round. The pure wrapper is
+verified against the C (compiled with stand-ins for the libjpeg calls).
+
+libjpeg itself (rest of djpeg.c, IJG 6b) is not ported. Core only knows the interface
+
+    interface JpegDecoder { decode(bytes: Uint8Array): DecodedImage | null }   // synchronous
+
+(`width`, `height`, `data` = RGB or RGBA samples, `channels` 3 or 4), because `LoadJPEG` is
+synchronous (called from `SYS_LOADLOSSYBM` in the middle of K code, which cannot wait) while
+every browser decoder (`createImageBitmap`, `ImageDecoder`, `Image.decode()`) is asynchronous.
+
+Decision: the platform layer (step 8) pre-decodes with `JpegCache`. When a game is imported
+or started, it finds every `.JPG` in the install and user data, decodes each through the
+browser (`createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" })`,
+draw on an `OffscreenCanvas`, `getImageData` gives RGBA; JPEGs are opaque) and calls
+`cache.prime(bytes, decode)`; `cache` is passed as the `JpegDecoder`. Lookups are by file
+content (length + FNV-1a hash, bytes compared), so game folders and names do not matter, and
+files that fail to decode are remembered as failures (LoadJPEG returns NULL, like for a
+corrupt file). Alternatives rejected: a pure-TS decoder in core (a baseline-only decoder is
+easy but progressive/arithmetic/restart/ subsampling variants are not, and bit-exactness with
+libjpeg's integer IDCT and fancy upsampling would need a careful port of jidctint/jdsample/
+jdmerge, a larger job than its value; browsers use libjpeg-turbo, which implements the same
+default algorithms), blocking on the async decoder (impossible on the main thread; with the
+CPU in a worker `Atomics.wait` would work but ties core to threading), and decoding lazily
+with a retry (changes program behaviour). The one cost is up-front decode time and memory
+(RGBA of every picture); a platform may prime lazily per scene by listing the files a game's
+folders hold, or keep only the compressed bytes and decode ahead of the K program's
+`SYS_LOADLOSSYBM` if it can predict it. No pure-TS decoder is provided.
+
+## System fonts
+
+`FitSysFont`, `InitSysFonts`, `FreeSysFonts` and `DrawSysFontText` are ported against an
+injected `SysFontRenderer` (`gfx.sysFonts` holds the state; the SysFunc cases are step 7):
+
+| SysFunc | C                                                                                                                                                                                        | Port                                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 30      | `InitSysFonts(R32 = w, R33 = h)`                                                                                                                                                         | `initSysFonts(gfx, renderer, w, h)`                                                                    |
+| 31      | `FreeSysFonts()`                                                                                                                                                                         | `freeSysFonts(gfx)`                                                                                    |
+| 32      | `R16 = DrawSysFontText(R14 = bitmap handle, R15 = text offset in R0, R32 = x (signed 16 bit), R33 = y (signed 16 bit), R34 = w, R35 = h, R36 = flags, R17 = bclr, R18 = fclr, R19 = pW)` | `drawSysFontText(gfx, bitmap \| null, textBytes, x, y, w, h, flags, bclr, fclr)` returns the R16 DWORD |
+
+The return value is `(pixelWidth << 16) + utf8BytesUsed` (0 if nothing was drawn); `pW` (R19) is
+never written by the original (the code that does is commented out), so it is not part of
+the port and R19 can be ignored. Text is UTF-8 and NUL terminated, colours are `0x00BBGGRR`
+COLORREFs with `CLR_NONE = 0xFFFFFFFF` for a transparent background (rotation is then
+switched off). Flags are `ST_FIXED/BOLD/ITALIC/UNDERLINED/SERIF` (select the font),
+`ST_CENTER/RIGHT/ROTATE/BRK_CHAR/BRK_SPACE` (layout) and `ST_CALC_LEN` (measure only).
+
+Ported literally: the font cache (100 slots, most recently used list, eviction of the least
+recently used), the sizing loops of `FitSysFont` (9 pt upwards until too big, back down, at
+least 4 pt, the text "U+040D y" for the cell height), the flag handling, both line
+breaking modes (including the original's "one character fewer than fits" for
+`ST_BRK_CHAR`), italic slop (`h / 6`), fill rectangle (`min(w + h, 2048)` for italics), the
+work bitmap (`max(w, 2048)` x `h`, a system bitmap that keeps stale pixels between calls
+exactly as the DIB section does), the copy to the target with `BltBMB` (so clipping,
+orientation and `AlphaBlendD` of the target apply) and the rotated copy.
+
+What the renderer provides, and what cannot match GDI byte for byte:
+
+- `logPixelsY`: 96 on Windows; point sizes become `trunc(pt * logPixelsY / 72)` pixels, the
+  height of the em box (`lfHeight` is negative: character height without internal leading).
+- `measure()` replaces `GetTextExtentPoint32W`: the advance and cell height `cy` depend on
+  the font. The cell height (and so the chosen point size) and every width, and with them
+  the line breaks and the returned pixel width, are those of the platform font, not
+  Tahoma / Times New Roman / Courier New hinted by GDI at `PROOF_QUALITY`. With a different
+  face or font metrics the layout differs by pixels; K code that stores the returned
+  width/length is unaffected as long as it asks the same renderer.
+- `render()` replaces `TextOutW` into the DIB: only coverage is requested (grayscale
+  anti-aliasing) and blended with the text colour onto the work bitmap; GDI's ClearType
+  or bilevel output and its hinting cannot be reproduced. The blend rounds as
+  `(d * (255 - a) + s * a + 127) / 255`.
+- GDI's font fallback (the Cyrillic height probe, other scripts) and font mapping of
+  `lfPitchAndFamily` are the platform's business; `SysFontStyle` carries the face name
+  and the flags.
+- `SetTextColor(CLR_NONE)` is rejected by GDI and keeps the previous colour; this is
+  mirrored.
+- With `ST_CALC_LEN` and `CLR_NONE` the C copies from `pBM` (which may be invalid) into the
+  work bitmap before measuring; that copy is skipped.
+- UTF-8 is converted with the replacement character for invalid input (like
+  `MultiByteToWideChar` without flags); the returned byte count follows the original's
+  per-code-point loop, so text beyond U+FFFF (two UTF-16 units) is counted by units while
+  walking code points (as in C).
+
+`BoxSysFontRenderer` (every glyph is a box; advance 60% of the em, cell 120%) gives tests and
+a fallback deterministic output. A browser renderer implements `measure` with
+`OffscreenCanvasRenderingContext2D.measureText` (width, and `fontBoundingBoxAscent +
+fontBoundingBoxDescent` for `cy`) and `render` with `fillText` at `textBaseline = "top"`
+(or `alphabetic` at the ascent), reading the alpha channel of white text on a transparent
+canvas as coverage.
+
 ## Not ported (platform layer, step 8 / syscalls, step 7)
 
-- `LoadJPEG`/djpeg: JPEG decoding is injected by the platform (e.g. a `decodeJpeg` hook
-  returning RGB pixels that is copied into a `Bitmap`).
-- `DrawSysFontText`, `FitSysFont`, `InitSysFonts` (Windows GDI system fonts), `KPrintBMB`.
-- `CreateBMB(sysBM = TRUE)` (DIB sections), the bitmap list and `InvalidateScreen` itself:
-  the platform presents `gfx.kBuf` (e.g. on a canvas) and listens to `onInvalidate`.
-- The SYS_ handlers (register decoding, bitmap handles): step 7. `Bitmap.setOrient()` and
+- `KPrintBMB` (printing is deferred).
+- `InvalidateScreen` itself and the screen size policy: the platform presents `gfx.kBuf`
+  (e.g. on a canvas) and listens to `onInvalidate`.
+- The SYS_ handlers (register decoding, handle validation): step 7. `Bitmap.setOrient()` and
   `setClip()` are the bodies of SYS_ORIENTBM / SYS_CLIP.
 
 ## Differential tests
@@ -68,7 +192,10 @@ run the same call on both implementations and compare every pixel and mask byte,
 style and the `InvalidateScreen` rectangles. The harness gives every allocation zeroed guard
 zones so that the original's reads slightly outside a bitmap are comparable. Cases where the
 reference traps are discarded (and the module re-instantiated). `FUZZ_RUNS`, `FUZZ_SEED`,
-`FUZZ_STATS=1` work as for the CPU; font tests also use the real `fonts` file if found
+`FUZZ_STATS=1` work as for the CPU; the `CreateBMB` fields and the `LoadJPEG` wrapper (djpeg.c's function extracted with
+stand-ins for the libjpeg calls, a made-up "JPEG" format: WORD w, WORD h, RGB rows) are
+compared the same way. The system font code and the registry's list/handle logic have unit
+tests only (the original needs GDI / has no testable surface). Font tests also use the real `fonts` file if found
 (`KINT_FONTS=<path>`, `KINT_VENDOR=<kint50 dir>` or `vendor/kint50/bin/fonts`).
 
 ## To re-check later
@@ -76,3 +203,13 @@ reference traps are discarded (and the module re-instantiated). `FUZZ_RUNS`, `FU
 - `RectGradientBMB` scales hue by 360/255 with alpha blending on and by 360/256 with it off
   (as in KINT 5.0, kept on purpose). Possibly a typo in the original: compare with real game
   screens once rendering works (`TODO(re-check later)` in `draw.ts`).
+
+## Decisions
+
+- Handles are small increasing integers, not reused soon; 0 = failure / screen.
+- Loaders return unregistered bitmaps unless given a registry; the syscall layer calls
+  `bitmaps.add()` (the list order only differs for bitmaps C creates and deletes inside one call).
+- JPEG decoding is injected and synchronous; the browser side pre-decodes into `JpegCache`.
+  No JPEG decoder in core.
+- System fonts are a renderer interface; `pW` is not ported (never written by the original).
+- Screen bitmap handling (`createScreen`) is in `Gfx`; where the screen comes from is step 8.

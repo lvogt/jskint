@@ -5,3 +5,7 @@ export * from "./color.ts";
 export * from "./draw.ts";
 export * from "./font.ts";
 export * from "./gfx.ts";
+export * from "./jpeg.ts";
+export * from "./registry.ts";
+export * from "./sysfont.ts";
+export * from "./sysfont-box.ts";
