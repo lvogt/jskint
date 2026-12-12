@@ -113,9 +113,18 @@ export class AddressSpace {
    */
   bytes(address: number, length: number): Uint8Array {
     if (length === 0) return NO_BYTES;
+    const o = this.at(address, length);
+    return this.lastBytes.subarray(o, o + length);
+  }
+
+  /**
+   * Like `locate` for a range that must exist: its offset in `u8` (now the block holding
+   * it), or MemoryFault at the first address of the range outside that block.
+   */
+  at(address: number, length: number): number {
     const o = this.locate(address, length);
     if (o < 0) throw new MemoryFault(this.faultAddress(address));
-    return this.lastBytes.subarray(o, o + length);
+    return o;
   }
 
   /** A copy of the bytes `[address, address + length)`; faults like `bytes`. */
@@ -134,8 +143,7 @@ export class AddressSpace {
    * on into foreign memory.
    */
   strlen(address: number): number {
-    const o = this.locate(address, 1);
-    if (o < 0) throw new MemoryFault(address);
+    const o = this.at(address, 1);
     const bytes = this.lastBytes;
     const end = bytes.indexOf(0, o);
     if (end < 0) throw new MemoryFault(this.lastBase + bytes.length);
