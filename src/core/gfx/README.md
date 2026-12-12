@@ -186,7 +186,9 @@ What the renderer provides, and what cannot match GDI byte for byte:
   `lfPitchAndFamily` are the platform's business; `SysFontStyle` carries the face name
   and the flags.
 - `SetTextColor(CLR_NONE)` is assumed to be rejected by GDI (keeping the previous colour)
-  and mirrored that way; not verified on Windows yet.
+  and mirrored that way; not verified on Windows yet (Wine may differ). If GDI accepts it,
+  text drawn (not just measured) with `fclr = CLR_NONE` gets another colour; left as is
+  unless a step-9 trace shows a game doing that.
 - `initSysFonts` a second time frees the previous fonts and work bitmap first; C leaks them
   (the old work bitmap stays in the bitmap list).
 - With `ST_CALC_LEN` and `CLR_NONE` the C copies from `pBM` (which may be invalid) into the

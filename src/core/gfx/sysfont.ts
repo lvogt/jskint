@@ -145,7 +145,10 @@ export class SysFonts {
   readonly slots: SysFontSlot[] = [];
   /** Index of the most-recently-used font, -1 for none. */
   first = -1;
-  /** Text colour of the (GDI) device context: SetTextColor(CLR_NONE) is rejected by GDI. */
+  /**
+   * Text colour of the (GDI) device context. SetTextColor(CLR_NONE) is assumed to be rejected
+   * by GDI (unverified, see README).
+   */
   textColor = 0;
 
   constructor(renderer: SysFontRenderer, work: Bitmap | null) {
