@@ -21,6 +21,8 @@ pnpm check        # typecheck + lint + format check + tests
 
 - `src/core/` – platform-free interpreter (CPU, memory, .KE loader, …). Type-checked
   without DOM/Node types (`tsconfig.core.json`).
+- `src/core/vfs/` – virtual file system: install + AppData volumes, KINT file functions,
+  zip, import (see its README).
 - `src/platform/browser/` – canvas, input, audio, main loop.
 - `reference/` – harness for building the original C CPU as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
@@ -38,3 +40,9 @@ pnpm build:reference          # or: pnpm build:reference <mskint50.zip | archive
 
 The output lands in `reference/build/` (gitignored). Tests that need it are skipped when
 it is missing.
+
+## Game files (optional tests)
+
+`test/vfs/game-zips.test.ts` imports every `*.zip` in `games/` (or the folder named by
+`JSKINT_GAMES`) and loads each game's MAIN.KE through the file layer; it is skipped when
+there are none. Use archives of your own installation (e.g. a zip of the `EKS` folder).
