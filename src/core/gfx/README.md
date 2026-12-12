@@ -70,3 +70,9 @@ zones so that the original's reads slightly outside a bitmap are comparable. Cas
 reference traps are discarded (and the module re-instantiated). `FUZZ_RUNS`, `FUZZ_SEED`,
 `FUZZ_STATS=1` work as for the CPU; font tests also use the real `fonts` file if found
 (`KINT_FONTS=<path>`, `KINT_VENDOR=<kint50 dir>` or `vendor/kint50/bin/fonts`).
+
+## To re-check later
+
+- `RectGradientBMB` scales hue by 360/255 with alpha blending on and by 360/256 with it off
+  (as in KINT 5.0, kept on purpose). Possibly a typo in the original: compare with real game
+  screens once rendering works (`TODO(re-check later)` in `draw.ts`).

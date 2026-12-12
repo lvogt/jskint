@@ -268,6 +268,8 @@ export function rectGradientBMB(
     let pD = g.tdpbits + g.tdstepY * yo + g.tdstepX * xo;
     const db = g.tdbits;
     // the alpha-blended branch of the C code uses 360/255, the plain one 360/256
+    // TODO(re-check later): possibly a typo in KINT 5.0; kept as is (user decision 2026-12-12).
+    // Compare against real game screens once rendering works.
     const huScale = g.alphaBlendD !== 0 ? 360.0 / 255.0 : 360.0 / 256.0;
     for (let cy = 0; cy < h; cy++) {
       let pDST = pD;
