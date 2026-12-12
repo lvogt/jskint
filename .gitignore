@@ -12,3 +12,6 @@ games/
 *.zip
 *.ke
 *.KE
+
+# Local-only: Claude Code worktrees
+.claude/worktrees/
