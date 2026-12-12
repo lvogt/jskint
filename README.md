@@ -40,7 +40,8 @@ pnpm build:reference          # or: pnpm build:reference <mskint50.zip | archive
 ```
 
 The output (`kcpu-ref.wasm`, `gfx-ref.wasm`) lands in `reference/build/` (gitignored). Tests that need it are skipped when
-it is missing.
+it is missing, so a green run may have compared nothing: `REQUIRE_REFERENCE=1 pnpm test` fails instead (use it whenever the
+reference is built, e.g. before merging CPU or graphics work).
 
 ## Game files (optional tests)
 

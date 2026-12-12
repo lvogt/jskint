@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { missingReference } from "./require.ts";
+
 const wasmPath = fileURLToPath(new URL("../../reference/build/gfx-ref.wasm", import.meta.url));
 
 interface GfxExports {
@@ -251,7 +253,10 @@ export function gfxReferenceAvailable(): boolean {
 
 /** A fresh reference graphics instance, or undefined if the reference is not built. */
 export function createRefGfx(): RefGfx | undefined {
-  if (!gfxReferenceAvailable()) return undefined;
+  if (!gfxReferenceAvailable()) {
+    missingReference("reference/build/gfx-ref.wasm");
+    return;
+  }
   module ??= new WebAssembly.Module(readFileSync(wasmPath));
   return new RefGfx(module);
 }

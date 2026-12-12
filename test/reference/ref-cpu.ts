@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { missingReference } from "./require.ts";
+
 const buildDir = fileURLToPath(new URL("../../reference/build/", import.meta.url));
 const wasmPath = `${buildDir}kcpu-ref.wasm`;
 const casesPath = `${buildDir}cases.json`;
@@ -85,12 +87,31 @@ export function referenceAvailable(): boolean {
 
 /** A fresh reference CPU instance, or undefined if the reference is not built. */
 export function createRefCpu(): RefCpu | undefined {
-  if (!referenceAvailable()) return undefined;
+  if (!referenceAvailable()) {
+    missingReference("reference/build/kcpu-ref.wasm");
+    return;
+  }
   module ??= new WebAssembly.Module(readFileSync(wasmPath));
   return new RefCpu(module);
 }
 
+/** Case labels per switch of KINT 5.0's ExecKE(): other counts mean a broken extraction. */
+const EXPECTED_COUNTS: Record<keyof ReferenceCases, number> = { main: 256, fe: 211, ff: 117 };
+
 export function referenceCases(): ReferenceCases | undefined {
-  if (!referenceAvailable()) return undefined;
-  return JSON.parse(readFileSync(casesPath, "utf8")) as ReferenceCases;
+  if (!referenceAvailable()) {
+    missingReference("reference/build/cases.json");
+    return;
+  }
+  const cases = JSON.parse(readFileSync(casesPath, "utf8")) as ReferenceCases;
+  for (const [key, expected] of Object.entries(EXPECTED_COUNTS)) {
+    const count = cases[key as keyof ReferenceCases].length;
+    if (count !== expected) {
+      throw new Error(
+        `cases.json: ${String(count)} ${key} cases, expected ${String(expected)}; ` +
+          "rebuild with pnpm build:reference",
+      );
+    }
+  }
+  return cases;
 }
