@@ -5,6 +5,7 @@ coverage/
 
 # Local-only: KINT reference sources/builds (Everett Kaser, personal-use license, not redistributable)
 reference/build/
+vendor/
 
 # Local-only: game files (commercial/shareware, not redistributable)
 games/

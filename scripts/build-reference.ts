@@ -1,7 +1,7 @@
 /**
  * Builds the reference KCPU (the original KINT ExecKE) as WebAssembly for differential tests.
  *
- * Usage: pnpm build:reference <mskint50.zip | extracted archive dir>
+ * Usage: pnpm build:reference [mskint50.zip | extracted archive dir]   (default: vendor/kint50)
  *
  * The KINT sources are © Everett Kaser (personal use only, not redistributable), so they are
  * read from a local copy of the original archive and everything derived from them is written
@@ -131,8 +131,10 @@ function compile(): string {
   return out;
 }
 
-const input = process.argv[2];
-if (!input) fail("usage: pnpm build:reference <mskint50.zip | archive dir>");
+/** Default location of the extracted KINT 5.0 archive (gitignored, see README). */
+const DEFAULT_INPUT = join(root, "vendor", "kint50");
+
+const input = process.argv[2] ?? DEFAULT_INPUT;
 if (!existsSync(input)) fail(`not found: ${input}`);
 
 readSources(resolve(input));

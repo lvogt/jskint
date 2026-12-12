@@ -24,6 +24,7 @@ pnpm check        # typecheck + lint + format check + tests
 - `src/platform/browser/` – canvas, input, audio, main loop.
 - `reference/` – harness for building the original C CPU as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
+- `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
 
 ## Reference CPU (differential tests)
 
@@ -31,7 +32,8 @@ The CPU is tested against the original C `ExecKE` compiled to WebAssembly. Build
 locally from the original KINT 5.0 source archive (needs `clang` and `wasm-ld`):
 
 ```sh
-pnpm build:reference ~/mskint50.zip
+mkdir -p vendor/kint50 && unzip ~/mskint50.zip -d vendor/kint50   # once
+pnpm build:reference          # or: pnpm build:reference <mskint50.zip | archive dir>
 ```
 
 The output lands in `reference/build/` (gitignored). Tests that need it are skipped when
