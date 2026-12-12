@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Bitmap, BMO_90 } from "./bitmap.ts";
+import { stretchBMB } from "./blit.ts";
 import { colorizeBMB, hsl2rgb, rgb2hsl } from "./color.ts";
 import { pointBMB, rectBMB } from "./draw.ts";
 import { Gfx, GfxError, screenRect } from "./gfx.ts";
@@ -113,6 +114,16 @@ describe("drawing", () => {
     expect([g.alphaBlendD, g.alphaBlendS]).toEqual([100, 155]);
     expect(g.setAlphaBlend(0x1ff)).toBe(100); // R95 is a BYTE
     expect([g.alphaBlendD, g.alphaBlendS]).toEqual([255, 0]);
+  });
+
+  it("throws where StretchBMB's loops would run with a negative count (both heights < 0)", () => {
+    const g = new Gfx();
+    const dst = new Bitmap(10, 10);
+    const src = new Bitmap(4, 4);
+    expect(() => {
+      stretchBMB(g, dst, 0, 0, 4, -3, src, 0, 0, 2, -2, 0);
+    }).toThrow(GfxError);
+    stretchBMB(g, dst, 0, 0, 4, -3, src, 0, 0, 2, 2, 0); // terminates in C too
   });
 
   it("rejects invalid orientations", () => {

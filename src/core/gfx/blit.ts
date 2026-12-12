@@ -5,7 +5,7 @@
 // with the pixel store inlined as a branch.
 import { Bitmap } from "./bitmap.ts";
 import type { Gfx } from "./gfx.ts";
-import { setupBMD, setupBMS } from "./gfx.ts";
+import { GfxError, setupBMD, setupBMS } from "./gfx.ts";
 
 /** ((WORD)d * AlphaBlendD + (WORD)s * AlphaBlendS + 127) / 255, as stored into a BYTE. */
 export function blend(d: number, s: number, ad: number, as: number): number {
@@ -108,6 +108,16 @@ export function bltBMB(
   g.invalidate(dBM, xd, yd, xd + ws, yd + hs);
 }
 
+/**
+ * A StretchBMB loop count. The original counts `for (n = size; n; n--)`: a negative count runs
+ * ~2^32 times, and the coordinates wrap back into the clip with the pointers far outside the
+ * bitmap, so it hangs and then crashes. Throws instead.
+ */
+function loopCount(n: number): number {
+  if (n < 0) throw new GfxError(`StretchBMB: negative size ${String(n)}`);
+  return n;
+}
+
 /** Port of StretchBMB: pixel-duplicating / pixel-dropping resize. */
 export function stretchBMB(
   g: Gfx,
@@ -170,14 +180,14 @@ export function stretchBMB(
 
   if (wd >= ws && hd >= hs) {
     // stretch X and stretch Y
-    for (let Xcnt = wd; Xcnt !== 0; Xcnt--) {
+    for (let Xcnt = loopCount(wd); Xcnt !== 0; Xcnt--) {
       if (Xdest >= clipX1 && Xdest < clipX2) {
         let Ydest = yd;
         let ErrY = hs >> 1;
         let pDST = pD;
         let pSRC = pS;
         let pAND = pA;
-        for (let Ycnt = hd; Ycnt !== 0; Ycnt--) {
+        for (let Ycnt = loopCount(hd); Ycnt !== 0; Ycnt--) {
           if (draw(Ydest, pAND)) put(pDST, pSRC);
           ErrY += hs;
           if (ErrY > hd) {
@@ -200,7 +210,7 @@ export function stretchBMB(
     }
   } else if (ws >= wd && hs >= hd) {
     // compress X and compress Y
-    for (let Xcnt = ws; Xcnt !== 0; Xcnt--) {
+    for (let Xcnt = loopCount(ws); Xcnt !== 0; Xcnt--) {
       ErrX += wd;
       if (ErrX > ws) {
         if (Xdest >= clipX1 && Xdest < clipX2) {
@@ -209,7 +219,7 @@ export function stretchBMB(
           let pDST = pD;
           let pSRC = pS;
           let pAND = pA;
-          for (let Ycnt = hs; Ycnt !== 0; Ycnt--) {
+          for (let Ycnt = loopCount(hs); Ycnt !== 0; Ycnt--) {
             ErrY += hd;
             if (ErrY > hs) {
               if (draw(Ydest, pAND)) put(pDST, pSRC);
@@ -230,14 +240,14 @@ export function stretchBMB(
     }
   } else if (wd >= ws && hd <= hs) {
     // stretch X and compress Y
-    for (let Xcnt = wd; Xcnt !== 0; Xcnt--) {
+    for (let Xcnt = loopCount(wd); Xcnt !== 0; Xcnt--) {
       if (Xdest >= clipX1 && Xdest < clipX2) {
         let Ydest = yd;
         let ErrY = hs >> 1;
         let pDST = pD;
         let pSRC = pS;
         let pAND = pA;
-        for (let Ycnt = hs; Ycnt !== 0; Ycnt--) {
+        for (let Ycnt = loopCount(hs); Ycnt !== 0; Ycnt--) {
           ErrY += hd;
           if (ErrY > hs) {
             if (draw(Ydest, pAND)) put(pDST, pSRC);
@@ -260,7 +270,7 @@ export function stretchBMB(
     }
   } else if (ws >= wd && hs <= hd) {
     // compress X and stretch Y
-    for (let Xcnt = ws; Xcnt !== 0; Xcnt--) {
+    for (let Xcnt = loopCount(ws); Xcnt !== 0; Xcnt--) {
       ErrX += wd;
       if (ErrX > ws) {
         if (Xdest >= clipX1 && Xdest < clipX2) {
@@ -269,7 +279,7 @@ export function stretchBMB(
           let pDST = pD;
           let pSRC = pS;
           const pAND = pA;
-          for (let Ycnt = hd; Ycnt !== 0; Ycnt--) {
+          for (let Ycnt = loopCount(hd); Ycnt !== 0; Ycnt--) {
             if (draw(Ydest, pAND)) put(pDST, pSRC);
             ErrY += hs;
             if (ErrY > hd) {

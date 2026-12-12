@@ -56,7 +56,10 @@ describe.skipIf(!r)("bitmap transfer and colour functions vs. reference", () => 
           bmIdx(w.bms.length),
           bmIdx(w.bms.length),
           fc.tuple(coord, coord, coord, coord),
-          fc.tuple(posSize, posSize, posSize, posSize),
+          // SYS_STRETCHBM passes a negative source width to CompressBMB; the other sizes may
+          // be negative. With both heights negative the original loops ~2^32 times (the port
+          // throws, see the unit tests), so the reference can't run those.
+          fc.tuple(size, size, posSize, size).filter(([, hd, , hs]) => hd >= 0 || hs >= 0),
           flag,
         ),
       ([d, s, [xd, yd, xs, ys], [wd, hd, ws, hs], masked]) => ({

@@ -47,8 +47,14 @@ reads give 0 (writes are dropped) where the C code would read neighbouring memor
 - `LoadBMB` fails (null) for a bitmap height <= 0 or an info block smaller than the header
   (C: division by zero / garbage); palette indices beyond the stored palette read colour 0.
 - `RectGradientBMB` drops the unused `satmin/satmax/lightmin/lightmax` parameters.
-- `StretchBMB` and `CompressBMB` assume sizes >= 0 (negative sizes make the C code loop
-  ~4 billion times).
+- `StretchBMB` throws `GfxError` where one of its loops would start with a negative count
+  (both destination and source widths, or both heights, negative): C loops ~4 billion times,
+  wraps back into the clip with pointers far off the bitmap and crashes. Other negative sizes
+  behave as in C (the differential tests cover them). `CompressBMB` returns for sizes <= 0,
+  like the original.
+- `loadFonts` rejects a damaged `fonts` file with `FontsError` (`checkFonts`: font table,
+  headers, glyph tables and pixel data must lie inside the file); C trusts it and reads
+  whatever follows.
 - Malloc'd bitmaps in C are uninitialised; `new Bitmap()` is zero-filled.
 
 C quirks kept on purpose: the `pA += TastepY` (instead of `pAND`) in StretchBMB's compress-X /
@@ -202,6 +208,8 @@ canvas as coverage.
 - `KPrintBMB` (printing is deferred).
 - `InvalidateRect` and the window: the platform presents `gfx.kBuf` (e.g. on a canvas) and
   repaints what `onInvalidate` reports.
+- SYS_STRETCHBM with both source width and height negative: GDI `StretchBlt` on the bitmaps'
+  `hBitmap`s, outside the software renderer; step 7 decides what to do with it.
 - The SYS_ handlers (register decoding, handle validation): step 7. `Bitmap.setOrient()` and
   `setClip()` are the bodies of SYS_ORIENTBM / SYS_CLIP.
 
