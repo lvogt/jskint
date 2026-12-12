@@ -1,0 +1,230 @@
+// Graphics context: the global state of KINT's graphics layer (pmach.c globals) and
+// SetupBMD / SetupBMS.
+import type { Bitmap } from "./bitmap.ts";
+import type { Fonts } from "./font.ts";
+
+export class GfxError extends Error {}
+
+const NO_BYTES = new Uint8Array(0);
+
+/**
+ * The state the C code keeps in globals: the screen bitmap (`kBuf`), alpha blending, line
+ * style, text colours and font, and the per-call transform set up by SetupBMD / SetupBMS.
+ *
+ * C pointers into pixel memory (`Tdpbits`, ...) are a byte array plus an offset here
+ * (`tdbits` / `tdpbits`, ...). Offsets may leave the array while stepping (as C pointers may
+ * leave the bitmap); only accesses inside it count.
+ */
+export class Gfx {
+  /** The screen bitmap, used where a bitmap handle is NULL. */
+  kBuf: Bitmap | null = null;
+  /** SYS_ALPHABLEND: AlphaBlendD (WORD); 0 disables blending. AlphaBlendS = 255 - D. */
+  alphaBlendD = 0;
+  alphaBlendS = 255;
+  /** SYS_LINESTYLE: DWORD pattern, bit 31 is the next dot. */
+  lineStyle = 0xffffffff;
+  curTextColor = 0;
+  curBackColor = 0;
+  curFont = 0;
+  /** The loaded `fonts` file (SysStartup), see font.ts. */
+  fonts: Fonts | null = null;
+  /** Called where the C code calls InvalidateScreen() (x1, y1, x2, y2). */
+  onInvalidate: ((x1: number, y1: number, x2: number, y2: number) => void) | null = null;
+  /** Called where the C code calls SystemMessage(). */
+  onSystemMessage: ((msg: string) => void) | null = null;
+
+  tdBMW = 0;
+  tdBMH = 0;
+  tsBMW = 0;
+  tsBMH = 0;
+  tdclipX1 = 0;
+  tdclipX2 = 0;
+  tdclipY1 = 0;
+  tdclipY2 = 0;
+  tsclipX1 = 0;
+  tsclipX2 = 0;
+  tsclipY1 = 0;
+  tsclipY2 = 0;
+  tdstepX = 0;
+  tdstepY = 0;
+  tsstepX = 0;
+  tsstepY = 0;
+  tastepX = 0;
+  tastepY = 0;
+  tdbits: Uint8Array = NO_BYTES;
+  tdpbits = 0;
+  tsbits: Uint8Array = NO_BYTES;
+  tspbits = 0;
+  tabits: Uint8Array = NO_BYTES;
+  tapbits = 0;
+
+  /** `bmD == kBuf` followed by InvalidateScreen(). */
+  invalidate(bm: Bitmap, x1: number, y1: number, x2: number, y2: number): void {
+    if (bm === this.kBuf) this.onInvalidate?.(x1, y1, x2, y2);
+  }
+
+  /** Port of SOerr(): reports an invalid orientation. */
+  soErr(bm: Bitmap): GfxError {
+    const msg = `ERR SO: ${bm.orient}`;
+    this.onSystemMessage?.(msg);
+    return new GfxError(msg);
+  }
+
+  /** `if (bm == 0) bm = kBuf` */
+  resolve(bm: Bitmap | null): Bitmap {
+    const b = bm ?? this.kBuf;
+    if (!b) throw new GfxError("no screen bitmap");
+    return b;
+  }
+}
+
+/**
+ * Port of SetupBMD: sets the destination transform for `bmD` (null = screen) and returns the
+ * bitmap. The C code reports an invalid orientation with SOerr() and carries on with
+ * unusable state; here it throws.
+ */
+export function setupBMD(g: Gfx, bmD: Bitmap | null): Bitmap {
+  const bD = g.resolve(bmD);
+  g.tdBMW = bD.logW;
+  g.tdBMH = bD.logH;
+  g.tdclipX1 = bD.clipX1;
+  g.tdclipY1 = bD.clipY1;
+  g.tdclipX2 = bD.clipX2;
+  g.tdclipY2 = bD.clipY2;
+  const W = g.tdBMW;
+  const H = g.tdBMH;
+  const ll = bD.linelen;
+  switch (bD.orient) {
+    case 0: // BMO_NORMAL
+      g.tdstepX = 3;
+      g.tdstepY = ll;
+      g.tdpbits = 0;
+      break;
+    case 1: // BMO_90
+      g.tdstepX = -ll;
+      g.tdstepY = 3;
+      g.tdpbits = (W - 1) * ll;
+      break;
+    case 2: // BMO_180
+      g.tdstepX = -3;
+      g.tdstepY = -ll;
+      g.tdpbits = (W - 1) * 3 + (H - 1) * ll;
+      break;
+    case 3: // BMO_270
+      g.tdstepX = ll;
+      g.tdstepY = -3;
+      g.tdpbits = (H - 1) * 3;
+      break;
+    case 4: // BMO_FNORMAL
+      g.tdstepX = -3;
+      g.tdstepY = ll;
+      g.tdpbits = (W - 1) * 3;
+      break;
+    case 5: // BMO_F90
+      g.tdstepX = -ll;
+      g.tdstepY = -3;
+      g.tdpbits = (H - 1) * 3 + (W - 1) * ll;
+      break;
+    case 6: // BMO_F180
+      g.tdstepX = 3;
+      g.tdstepY = -ll;
+      g.tdpbits = (H - 1) * ll;
+      break;
+    case 7: // BMO_F270
+      g.tdstepX = ll;
+      g.tdstepY = 3;
+      g.tdpbits = 0;
+      break;
+    default:
+      throw g.soErr(bD);
+  }
+  g.tdbits = bD.bits;
+  return bD;
+}
+
+/** Port of SetupBMS: the same for the source bitmap, including its mask (`and`). */
+export function setupBMS(g: Gfx, bmS: Bitmap | null): Bitmap {
+  const bS = g.resolve(bmS);
+  g.tsBMW = bS.logW;
+  g.tsBMH = bS.logH;
+  g.tsclipX1 = bS.clipX1;
+  g.tsclipY1 = bS.clipY1;
+  g.tsclipX2 = bS.clipX2;
+  g.tsclipY2 = bS.clipY2;
+  const W = g.tsBMW;
+  const H = g.tsBMH;
+  const ll = bS.linelen;
+  const pw = bS.physW;
+  switch (bS.orient) {
+    case 0: // BMO_NORMAL
+      g.tsstepX = 3;
+      g.tsstepY = ll;
+      g.tspbits = 0;
+      g.tastepX = 1;
+      g.tastepY = pw;
+      g.tapbits = 0;
+      break;
+    case 2: // BMO_180
+      g.tsstepX = -3;
+      g.tsstepY = -ll;
+      g.tspbits = (W - 1) * 3 + (H - 1) * ll;
+      g.tastepX = -1;
+      g.tastepY = -pw;
+      g.tapbits = W - 1 + (H - 1) * pw;
+      break;
+    case 1: // BMO_90
+      g.tsstepX = -ll;
+      g.tsstepY = 3;
+      g.tspbits = (W - 1) * ll;
+      g.tastepX = -pw;
+      g.tastepY = 1;
+      g.tapbits = (W - 1) * pw;
+      break;
+    case 3: // BMO_270
+      g.tsstepX = ll;
+      g.tsstepY = -3;
+      g.tspbits = (H - 1) * 3;
+      g.tastepX = pw;
+      g.tastepY = -1;
+      g.tapbits = H - 1;
+      break;
+    case 4: // BMO_FNORMAL
+      g.tsstepX = -3;
+      g.tsstepY = ll;
+      g.tspbits = (W - 1) * 3;
+      g.tastepX = -1;
+      g.tastepY = pw;
+      g.tapbits = W - 1;
+      break;
+    case 5: // BMO_F90
+      g.tsstepX = -ll;
+      g.tsstepY = -3;
+      g.tspbits = (H - 1) * 3 + (W - 1) * ll;
+      g.tastepX = pw;
+      g.tastepY = -1;
+      g.tapbits = H - 1 + (W - 1) * pw;
+      break;
+    case 6: // BMO_F180
+      g.tsstepX = 3;
+      g.tsstepY = -ll;
+      g.tspbits = (H - 1) * ll;
+      g.tastepX = 1;
+      g.tastepY = -pw;
+      g.tapbits = (H - 1) * pw;
+      break;
+    case 7: // BMO_F270
+      g.tsstepX = ll;
+      g.tsstepY = 3;
+      g.tspbits = 0;
+      g.tastepX = pw;
+      g.tastepY = 1;
+      g.tapbits = 0;
+      break;
+    default:
+      throw g.soErr(bS);
+  }
+  g.tsbits = bS.bits;
+  // With no mask the C code computes pointers from NULL that are never dereferenced.
+  g.tabits = bS.and ?? NO_BYTES;
+  return bS;
+}
