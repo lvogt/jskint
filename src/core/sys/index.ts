@@ -3,6 +3,7 @@ import { createSysFunc } from "./dispatch.ts";
 import type { SysEnv, SysGroup } from "./env.ts";
 import { fileSysFuncs } from "./files.ts";
 import { graphicsSysFuncs } from "./graphics.ts";
+import { keSysFuncs } from "./ke-load.ts";
 import { stringMemSysFuncs } from "./string-mem.ts";
 import { systemSysFuncs } from "./system.ts";
 
@@ -18,6 +19,7 @@ export const SYS_GROUPS: readonly SysGroup[] = [
   fileSysFuncs,
   graphicsSysFuncs,
   systemSysFuncs,
+  keSysFuncs,
 ];
 
 /** The SysFunc handler for `cpu.sysFunc` with every ported group. */

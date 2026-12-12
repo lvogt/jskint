@@ -34,7 +34,6 @@ const PENDING: Readonly<Record<string, readonly number[]>> = {
     0x61,
     0x62,
   ],
-  "KE loading and messages": [0x50, 0x51, 0x52],
 };
 
 describe("SysFunc coverage", () => {
