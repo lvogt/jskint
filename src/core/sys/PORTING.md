@@ -130,5 +130,6 @@ FUZZ_RUNS=2000 FUZZ_SEED=1234 pnpm vitest run test/sys -t "SYS_STRCMP"
 REQUIRE_REFERENCE=1 pnpm check                     # typecheck, lint, format, all tests
 ```
 
-The reference build output (`reference/build/`) is shared by all worktrees of the
-repository (symlink): rebuilding there changes it for everyone, so only add to it.
+`pnpm build:reference` regenerates `reference/build/sys-src.c` from this worktree's case
+lists. Worktrees porting groups in parallel need their own copy of `reference/build/` (not a
+symlink to a shared one), or one build overwrites the other's cases.
