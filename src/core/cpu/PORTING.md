@@ -84,10 +84,15 @@ are in `ops/shared.ts`. Fall-through between cases: share the code via a helper.
 ```sh
 pnpm vitest run test/cpu -t "main 0x4"          # one group of opcodes
 FUZZ_RUNS=2000 pnpm vitest run test/cpu -t "0xFE 0x8"   # more cases
-FUZZ_STATS=1 pnpm vitest run test/cpu --silent=false -t "0xFF"   # compared vs. discarded
+FUZZ_STATS=1 pnpm vitest run test/cpu --silent=false -t "0xFF 0x"   # compared vs. discarded
 FUZZ_SEED=1234 …                                 # reproduce a reported failure
 ```
 
-Cases where either side faults are discarded; a test fails if no case at all could be
-compared. A mismatch prints the instruction, operands, PC, initial flags and every differing
-register byte, flag and memory byte.
+Note: a bare `-t "0xFF"` matches nothing (the CLI parses it as the number 255); add a
+suffix such as `-t "0xFF 0x"`.
+
+Cases where either side faults are discarded (the reference is not even run when the JS side
+faults). Batches of `FUZZ_RUNS` cases are repeated until at least 10% of `FUZZ_RUNS` cases were
+compared (at most 20 batches); a test fails if no case at all could be compared. A mismatch
+prints the instruction, operands, PC, initial flags and every differing register byte, flag
+and memory byte.
