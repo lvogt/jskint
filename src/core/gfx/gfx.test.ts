@@ -1,0 +1,95 @@
+// Unit tests for the parts that do not need the reference build (the differential tests in
+// test/gfx cover the drawing code against the original C).
+import { describe, expect, it } from "vitest";
+
+import { Bitmap, BMO_90 } from "./bitmap.ts";
+import { colorizeBMB, hsl2rgb, rgb2hsl } from "./color.ts";
+import { pointBMB, rectBMB } from "./draw.ts";
+import { Gfx, GfxError } from "./gfx.ts";
+
+describe("Bitmap", () => {
+  it("pads lines to whole DWORDs", () => {
+    const bm = new Bitmap(5, 3);
+    expect(bm.linelen).toBe(16);
+    expect(bm.bits.length).toBe(48);
+    expect([bm.clipX2, bm.clipY2]).toEqual([5, 3]);
+  });
+
+  it("swaps the logical size when rotated by 90 degrees (SYS_ORIENTBM)", () => {
+    const bm = new Bitmap(8, 3);
+    bm.setOrient(BMO_90);
+    expect([bm.logW, bm.logH, bm.clipX2, bm.clipY2]).toEqual([3, 8, 3, 8]);
+    bm.setOrient(5); // flipped 90: no further swap
+    expect([bm.logW, bm.logH]).toEqual([3, 8]);
+    bm.setOrient(0);
+    expect([bm.logW, bm.logH]).toEqual([8, 3]);
+  });
+
+  it("clamps the clip rectangle (SYS_CLIP)", () => {
+    const bm = new Bitmap(10, 10);
+    bm.setClip(-3, 2, 20, 4);
+    expect([bm.clipX1, bm.clipY1, bm.clipX2, bm.clipY2]).toEqual([0, 2, 10, 6]);
+    bm.setClip(-1, 0, 0, 0);
+    expect([bm.clipX1, bm.clipY1, bm.clipX2, bm.clipY2]).toEqual([0, 0, 10, 10]);
+  });
+});
+
+describe("drawing", () => {
+  it("stores pixels as B, G, R from 0x00BBGGRR colours", () => {
+    const g = new Gfx();
+    const bm = new Bitmap(4, 4);
+    pointBMB(g, bm, 1, 2, 0x00332211);
+    const o = 2 * bm.linelen + 3;
+    expect(Array.from(bm.bits.subarray(o, o + 3))).toEqual([0x33, 0x22, 0x11]);
+  });
+
+  it("uses the screen bitmap for a null handle and reports invalidated rectangles", () => {
+    const g = new Gfx();
+    const screen = new Bitmap(10, 10);
+    g.kBuf = screen;
+    const seen: number[][] = [];
+    g.onInvalidate = (...r) => seen.push(r);
+    rectBMB(g, null, 1, 2, 5, 6, 0x0000ff, 0xffffffff);
+    expect(seen).toEqual([[1, 2, 5, 6]]);
+    expect(screen.bits[2 * screen.linelen + 3 + 2]).toBe(0xff);
+    expect(() => {
+      pointBMB(new Gfx(), null, 0, 0, 0);
+    }).toThrow(GfxError);
+  });
+
+  it("rejects invalid orientations", () => {
+    const g = new Gfx();
+    const bm = new Bitmap(2, 2);
+    bm.orient = 9;
+    expect(() => {
+      pointBMB(g, bm, 0, 0, 0);
+    }).toThrow(GfxError);
+  });
+});
+
+describe("HSL conversion", () => {
+  it("round-trips grays and primaries", () => {
+    expect(rgb2hsl(128, 128, 128)).toEqual([0, 0, 128]);
+    expect(hsl2rgb(0, 0, 77)).toEqual([77, 77, 77]);
+    const [h, s, l] = rgb2hsl(255, 0, 0);
+    expect([s, l]).toEqual([255, 255]);
+    expect(hsl2rgb(h, s, l)).toEqual([255, 0, 0]);
+  });
+
+  it("matches ColorizeBMB with nothing replaced", () => {
+    const g = new Gfx();
+    for (let seed = 1; seed < 200; seed++) {
+      const rgb: [number, number, number] = [
+        (seed * 37) & 0xff,
+        (seed * 91) & 0xff,
+        (seed * 53) & 0xff,
+      ];
+      const bm = new Bitmap(1, 1);
+      bm.bits.set([rgb[2], rgb[1], rgb[0]]);
+      colorizeBMB(g, bm, 0, 0, 1, 1, -1, -1, 0, 0);
+      const [h, s, v] = rgb2hsl(...rgb);
+      const [r2, g2, b2] = hsl2rgb(h, s, v);
+      expect(Array.from(bm.bits.subarray(0, 3))).toEqual([b2, g2, r2]);
+    }
+  });
+});
