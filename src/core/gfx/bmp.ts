@@ -1,5 +1,5 @@
 // Port of LoadBMB, SaveBMB and CreateMaskBMB (pmach.c): Windows .BMP files through KFiles.
-import { DIR_GAME, O_RDBIN, O_WRBINNEW } from "../constants.ts";
+import { DIR_GAME, O_RDBIN, O_WRBINNEW, SEEK_CUR, SEEK_END, SEEK_SET } from "../constants.ts";
 import type { KFiles } from "../vfs/kfiles.ts";
 import { type Bitmap, createBitmap } from "./bitmap.ts";
 
@@ -11,9 +11,16 @@ const BITMAPINFO_SIZE = 44;
 /** Largest .BMP pixel block LoadBMB attempts (malloc of more would fail in the 32 bit original). */
 const MAX_BITS_SIZE = 0x7fffffff;
 
-/** Reads up to `n` bytes (Kread); null where the C code would fail or read fewer. */
+/**
+ * Reads `n` bytes (malloc + Kread); null where the C code would fail or read fewer. Checks the
+ * bytes left in the file first, so a damaged header cannot make it allocate gigabytes.
+ */
 function readExact(files: KFiles, fd: number, n: number): Uint8Array | null {
   if (n > MAX_BITS_SIZE) return null;
+  const pos = files.seek(fd, 0, SEEK_CUR);
+  const end = files.seek(fd, 0, SEEK_END);
+  files.seek(fd, pos, SEEK_SET);
+  if (n > end - pos) return null;
   const buf = new Uint8Array(n);
   return files.read(fd, buf) === n ? buf : null;
 }
