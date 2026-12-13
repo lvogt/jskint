@@ -1,11 +1,5 @@
-import {
-  findEksRoot,
-  type ImportEntry,
-  importInstall,
-  type ImportReport,
-  zipImportEntries,
-} from "../../core/vfs/install.ts";
-import type { MemFS } from "../../core/vfs/memfs.ts";
+import { findEksRoot, type ImportEntry, zipImportEntries } from "../../core/vfs/install.ts";
+import { nameKey } from "../../core/vfs/path.ts";
 import { ZipArchive } from "../../core/vfs/zip.ts";
 
 const fileEntry = (path: string, file: File): ImportEntry => ({
@@ -68,16 +62,53 @@ export function droppedEntries(data: DataTransfer): Promise<ImportEntry[]>[] {
   return jobs;
 }
 
+/** Folders picked with `showDirectoryPicker` (Chromium): paths start with the folder. */
+export async function directoryEntries(dir: FileSystemDirectoryHandle): Promise<ImportEntry[]> {
+  const out: ImportEntry[] = [];
+  const walk = async (handle: FileSystemDirectoryHandle, path: string): Promise<void> => {
+    out.push({ path, kind: "dir", mtime: 0, read: () => Promise.resolve(new Uint8Array(0)) });
+    for await (const entry of handle.values()) {
+      const child = `${path}/${entry.name}`;
+      if (entry.kind === "directory") await walk(entry, child);
+      else out.push(fileEntry(child, await entry.getFile()));
+    }
+  };
+  await walk(dir, dir.name);
+  return out;
+}
+
+/** What an import will write: the game name for a single game folder, the top folders. */
+export interface ImportPlan {
+  /** For the content of a single game folder: the name to import it as. */
+  gameName?: string;
+  /** The top-level install folders the import writes (as named in the source). */
+  folders: string[];
+}
+
 /**
- * Imports entries into the install volume. A single game folder is imported under `name`
- * (the dropped folder's or the zip file's name), in upper case.
+ * Where entries go: a single game folder (MAIN.KE at the top) is imported as `name` (the
+ * dropped folder's or the zip file's name, without ".zip", in upper case); an EKS folder
+ * or several games keep their folder names. Null if the entries hold no KINT game.
  */
-export async function importEntries(
-  install: MemFS,
-  entries: readonly ImportEntry[],
-  name: string,
-): Promise<ImportReport> {
-  const single = findEksRoot(entries.map((e) => e.path)) === "game";
-  const gameName = name.replace(/\.zip$/i, "").toUpperCase();
-  return importInstall(install, entries, single ? { gameName } : {});
+export function importPlan(entries: readonly ImportEntry[], name: string): ImportPlan | null {
+  const root = findEksRoot(entries.map((e) => e.path));
+  if (root === null) return null;
+  if (root === "game") {
+    const gameName = name.replace(/\.zip$/i, "").toUpperCase();
+    return { gameName, folders: [gameName] };
+  }
+  const folders = new Map<string, string>();
+  for (const entry of entries) {
+    const segments = entry.path.split(/[/\\]/).filter((s) => s !== "");
+    const inside = root.every((r, i) => nameKey(segments[i] ?? "") === nameKey(r));
+    const top = segments[root.length];
+    if (
+      inside &&
+      top !== undefined &&
+      (segments.length > root.length + 1 || entry.kind === "dir")
+    ) {
+      folders.set(nameKey(top), top);
+    }
+  }
+  return { folders: [...folders.values()] };
 }

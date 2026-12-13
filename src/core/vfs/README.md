@@ -20,6 +20,10 @@ are listed on the `KFiles` class.
 
 ## For the platform layer (step 8)
 
+Implemented in `src/platform/browser/`: `volume.ts` (a MemFS mirrored to OPFS, loaded per
+top-level folder), `library.ts` (both volumes, Web Locks per game, BroadcastChannel between
+tabs, imports, save zips) and `file-browser.ts`. The notes below are the contract it uses.
+
 - **Import**: `importInstall(install, entries)` takes `ImportEntry`s from a zip
   (`zipImportEntries(ZipArchive.open(bytes))`) or from a dropped/picked folder (build the
   entries in platform code). It finds the EKS folder via MAIN.KE / MUSIC / COMMONUI and

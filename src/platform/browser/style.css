@@ -1,3 +1,7 @@
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   height: 100%;
@@ -91,4 +95,109 @@ button,
 #message {
   max-width: 40em;
   white-space: pre-wrap;
+}
+
+#games li {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding: 0.4em 0.6em;
+  background: #2c2c2c;
+  border-radius: 6px;
+}
+
+#games li strong {
+  min-width: 8em;
+}
+
+#games {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+button.primary {
+  background: #2d5a88;
+  border-color: #4c86c0;
+}
+
+#storage {
+  color: #aaa;
+  font-size: 0.9em;
+}
+
+/* the file browser */
+#files {
+  width: min(60em, 90vw);
+  max-height: 85vh;
+  padding: 0;
+  background: #2a2a2a;
+  color: inherit;
+  border: 1px solid #555;
+}
+
+#files[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#files header,
+#files footer {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding: 0.6em 0.9em;
+  background: #333;
+}
+
+#files footer .spacer {
+  flex: 1;
+}
+
+#files .files {
+  overflow: auto;
+  padding: 0 0.9em;
+}
+
+#files table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#files th,
+#files td {
+  padding: 0.25em 0.5em;
+  text-align: left;
+  border-bottom: 1px solid #3a3a3a;
+  white-space: nowrap;
+}
+
+#files td.actions {
+  text-align: right;
+}
+
+#files td.actions button {
+  margin-left: 0.3em;
+  padding: 0.1em 0.5em;
+  font-size: 0.9em;
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #9cf;
+  cursor: pointer;
+}
+
+.badge {
+  display: inline-block;
+  margin-right: 0.3em;
+  padding: 0 0.4em;
+  border-radius: 3px;
+  background: #555;
+  font-size: 0.85em;
+}
+
+.badge.saved {
+  background: #3a6b3a;
 }

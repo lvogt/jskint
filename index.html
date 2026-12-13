@@ -19,7 +19,7 @@
         <div id="drop">
           <p>Drop your EKS folder, a game folder or a zip of them here, or</p>
           <p>
-            <label class="button"
+            <label id="pick-folder-label" class="button"
               >Open folder… <input id="pick-folder" type="file" webkitdirectory hidden
             /></label>
             <label class="button"
@@ -28,9 +28,12 @@
           </p>
         </div>
         <ul id="games"></ul>
+        <p id="storage"></p>
+        <input id="pick-saves" type="file" accept=".zip" hidden />
       </section>
       <div id="window" hidden></div>
     </main>
+    <dialog id="files"></dialog>
     <dialog id="message">
       <p id="message-text"></p>
       <form method="dialog"><button>OK</button></form>
