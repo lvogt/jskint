@@ -120,6 +120,12 @@ button.primary {
   border-color: #4c86c0;
 }
 
+.library-footer {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+}
+
 #storage {
   color: #aaa;
   font-size: 0.9em;

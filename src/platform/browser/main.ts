@@ -127,6 +127,8 @@ function renderGames(): Promise<void> {
 
 library.onChange = () => void renderGames();
 
+byId("browse-files").addEventListener("click", () => void files.open([]));
+
 async function runImport(jobs: { name: string; entries: Promise<ImportEntry[]> }[]): Promise<void> {
   status.textContent = "Importing…";
   for (const job of jobs) {
