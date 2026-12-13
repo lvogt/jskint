@@ -1,0 +1,285 @@
+import { MemFS } from "../../core/vfs/memfs.ts";
+import { nameKey } from "../../core/vfs/path.ts";
+import { type DirHandle, type FileHandleLike, isNotFound } from "./dir-handle.ts";
+
+/**
+ * Modification times of the files below a top-level folder (OPFS cannot set them), keyed by
+ * volume path. Stored in the folder itself, so it goes when the folder goes.
+ */
+const META = ".jskint-meta.json";
+/** The top-level "folder" of files in the volume root. */
+const ROOT = "";
+
+/**
+ * A MemFS volume mirrored to a directory (OPFS). The directory is the stored state; the
+ * MemFS holds the top-level folders loaded so far (`load`), and every change made to it is
+ * written back shortly after (`flush`, also on demand).
+ *
+ * Folders are loaded whole, on demand: a game needs its own folder plus MUSIC and
+ * COMMONUI, not the other games. Changes to a folder that is not loaded must not be made
+ * through the MemFS (import and the file browser load first).
+ */
+export class Volume {
+  readonly fs: MemFS;
+  /** After each flush, with the top-level folders it wrote (as stored). */
+  onFlushed: (folders: string[]) => void = () => undefined;
+  /** A write to the directory failed (the change stays in memory only). */
+  onError: (error: unknown) => void = (e) => {
+    console.error(e);
+  };
+
+  private readonly dir: DirHandle;
+  private readonly delayMs: number;
+  /** nameKey of the loaded top-level folders. */
+  private readonly loaded = new Set<string>();
+  /** Volume paths changed since the last flush. */
+  private readonly dirty = new Set<string>();
+  /** Changes to the MemFS made by the volume itself are not written back. */
+  private quiet = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private chain: Promise<void> = Promise.resolve();
+
+  private constructor(dir: DirHandle, delayMs: number) {
+    this.dir = dir;
+    this.delayMs = delayMs;
+    this.fs = new MemFS();
+    this.fs.subscribe((change) => {
+      if (this.quiet) return;
+      this.dirty.add(change.path);
+      this.schedule();
+    });
+  }
+
+  /** Opens a volume stored in `dir`, with the files of its root loaded. */
+  static async open(dir: DirHandle, options: { delayMs?: number } = {}): Promise<Volume> {
+    const volume = new Volume(dir, options.delayMs ?? 1000);
+    await volume.load(ROOT);
+    return volume;
+  }
+
+  /** The top-level folders (stored and in memory), by name as stored. */
+  async folders(): Promise<string[]> {
+    const names = new Map<string, string>();
+    for await (const entry of this.dir.values()) {
+      if (entry.kind === "directory") names.set(nameKey(entry.name), entry.name);
+    }
+    for (const entry of this.fs.list() ?? []) {
+      if (entry.kind === "dir") names.set(nameKey(entry.name), entry.name);
+    }
+    return [...names.values()];
+  }
+
+  /** Whether a top-level folder holds a file `name` (stored or in memory). */
+  async hasFile(folder: string, name: string): Promise<boolean> {
+    if (this.loaded.has(nameKey(folder))) return this.fs.stat([folder, name])?.kind === "file";
+    const dir = await this.findDir(this.dir, folder);
+    return dir !== null && (await this.find(dir, name))?.kind === "file";
+  }
+
+  isLoaded(folder: string): boolean {
+    return this.loaded.has(nameKey(folder));
+  }
+
+  /** Loads a top-level folder into the MemFS (once). */
+  async load(folder: string): Promise<void> {
+    const key = nameKey(folder);
+    if (this.loaded.has(key)) return;
+    const files: { path: string; data: Uint8Array; mtime: number }[] = [];
+    const dirs: string[] = [];
+    let meta: Record<string, number> = {};
+    const top = folder === ROOT ? this.dir : await this.findDir(this.dir, folder);
+    if (top) {
+      meta = await readMeta(top);
+      await this.read(top, folder === ROOT ? [] : [top.name], folder === ROOT, files, dirs);
+    }
+    if (this.loaded.has(key)) return; // loaded meanwhile
+    this.silently(() => {
+      for (const d of dirs) this.fs.mkdir(d, { recursive: true });
+      for (const f of files) this.fs.writeFile(f.path, f.data, { mtime: meta[f.path] ?? f.mtime });
+    });
+    this.loaded.add(key);
+  }
+
+  /**
+   * Replaces a loaded top-level folder with its stored state (another tab changed it).
+   * Unflushed changes to it are lost.
+   */
+  async reload(folder: string): Promise<void> {
+    const key = nameKey(folder);
+    if (!this.loaded.has(key)) return;
+    this.loaded.delete(key);
+    this.silently(() => {
+      for (const path of [...this.dirty]) if (topOf(path) === key) this.dirty.delete(path);
+      if (folder === ROOT) this.dirty.clear(); // rare (another tab changed root files)
+      if (folder === ROOT) {
+        for (const entry of this.fs.list() ?? [])
+          if (entry.kind === "file") this.fs.remove(entry.path);
+      } else this.fs.remove([folder], { recursive: true });
+    });
+    await this.load(folder);
+  }
+
+  /** Deletes a top-level folder, loaded or not. */
+  async removeFolder(folder: string): Promise<void> {
+    await this.flush();
+    this.silently(() => this.fs.remove([folder], { recursive: true }));
+    this.loaded.delete(nameKey(folder));
+    const dir = await this.findDir(this.dir, folder);
+    if (dir) await this.dir.removeEntry(dir.name, { recursive: true });
+    this.onFlushed([folder]);
+  }
+
+  /** Writes all changes so far to the directory. */
+  flush(): Promise<void> {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const run = this.chain.then(() => this.write());
+    this.chain = run.catch((e: unknown) => {
+      this.onError(e);
+    });
+    return this.chain;
+  }
+
+  private schedule(): void {
+    if (this.timer !== undefined) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.flush();
+    }, this.delayMs);
+  }
+
+  private silently(change: () => void): void {
+    this.quiet = true;
+    try {
+      change();
+    } finally {
+      this.quiet = false;
+    }
+  }
+
+  private async write(): Promise<void> {
+    if (this.dirty.size === 0) return;
+    const paths = [...this.dirty];
+    this.dirty.clear();
+    /** Top-level folders whose metadata changes (ROOT: the root's files). */
+    const metas = new Set<string>();
+    /** Top-level folders (or root files) to report as changed. */
+    const touched = new Set<string>();
+    for (const path of paths) {
+      const st = this.fs.stat(path);
+      // gone, or now stored with another case: the old name goes
+      if (st?.path !== path) await this.removePath(path);
+      if (st?.kind === "file") {
+        await this.writeFile(st.path, this.fs.readFile(st.path) ?? new Uint8Array(0));
+      } else if (st) await this.dirOf(st.path.split("/"), true);
+      const segments = (st?.path ?? path).split("/");
+      const top = segments[0] ?? ROOT;
+      touched.add(top);
+      if (segments.length > 1 || st?.kind === "dir") metas.add(top);
+      else if (st?.kind === "file" || !st) metas.add(ROOT);
+    }
+    for (const folder of metas) await this.writeMeta(folder);
+    this.onFlushed([...touched]);
+  }
+
+  private async writeMeta(folder: string): Promise<void> {
+    const meta: Record<string, number> = {};
+    if (folder === ROOT) {
+      for (const e of this.fs.list() ?? []) if (e.kind === "file") meta[e.path] = e.mtime;
+    } else {
+      if (this.fs.stat([folder])?.kind !== "dir") return;
+      for (const e of this.fs.walk([folder])) if (e.kind === "file") meta[e.path] = e.mtime;
+    }
+    const dir = folder === ROOT ? this.dir : await this.dirOf([folder], false);
+    if (!dir) return;
+    const handle = await dir.getFileHandle(META, { create: true });
+    await writeHandle(handle, new TextEncoder().encode(JSON.stringify(meta)));
+  }
+
+  private async writeFile(path: string, data: Uint8Array): Promise<void> {
+    const segments = path.split("/");
+    const name = segments.pop() ?? "";
+    const dir = await this.dirOf(segments, true);
+    if (!dir) return;
+    await writeHandle(await dir.getFileHandle(name, { create: true }), data);
+  }
+
+  private async removePath(path: string): Promise<void> {
+    const segments = path.split("/");
+    const name = segments.pop() ?? "";
+    const dir = await this.dirOf(segments, false);
+    try {
+      await dir?.removeEntry(name, { recursive: true });
+    } catch (e) {
+      if (!isNotFound(e)) throw e;
+    }
+  }
+
+  /** The directory of a volume path (names as stored); null if missing and not `create`. */
+  private async dirOf(segments: readonly string[], create: boolean): Promise<DirHandle | null> {
+    let dir = this.dir;
+    for (const s of segments) {
+      try {
+        dir = await dir.getDirectoryHandle(s, { create });
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    }
+    return dir;
+  }
+
+  /** An entry of `dir` by name, ignoring case. */
+  private async find(dir: DirHandle, name: string): Promise<DirHandle | FileHandleLike | null> {
+    const key = nameKey(name);
+    for await (const entry of dir.values()) if (nameKey(entry.name) === key) return entry;
+    return null;
+  }
+
+  private async findDir(dir: DirHandle, name: string): Promise<DirHandle | null> {
+    const entry = await this.find(dir, name);
+    return entry?.kind === "directory" ? entry : null;
+  }
+
+  private async read(
+    dir: DirHandle,
+    path: string[],
+    filesOnly: boolean,
+    files: { path: string; data: Uint8Array; mtime: number }[],
+    dirs: string[],
+  ): Promise<void> {
+    if (path.length > 0) dirs.push(path.join("/"));
+    for await (const entry of dir.values()) {
+      if (entry.kind === "file") {
+        if (entry.name === META) continue;
+        const file = await entry.getFile();
+        files.push({
+          path: [...path, entry.name].join("/"),
+          data: new Uint8Array(await file.arrayBuffer()),
+          mtime: Math.floor(file.lastModified / 1000),
+        });
+      } else if (!filesOnly) await this.read(entry, [...path, entry.name], false, files, dirs);
+    }
+  }
+}
+
+/** nameKey of a volume path's first segment (its top-level folder, or a root entry). */
+function topOf(path: string): string {
+  return nameKey(path.split("/")[0] ?? "");
+}
+
+async function readMeta(dir: DirHandle): Promise<Record<string, number>> {
+  try {
+    const file = await (await dir.getFileHandle(META)).getFile();
+    const meta: unknown = JSON.parse(await file.text());
+    return typeof meta === "object" && meta !== null ? (meta as Record<string, number>) : {};
+  } catch {
+    return {}; // missing or damaged: the files' own times are used
+  }
+}
+
+async function writeHandle(handle: FileHandleLike, data: Uint8Array): Promise<void> {
+  const writable = await handle.createWritable();
+  await writable.write(data as Uint8Array<ArrayBuffer>);
+  await writable.close();
+}
