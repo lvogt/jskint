@@ -31,6 +31,17 @@ const drop = byId("drop");
 const dialog = byId("message") as HTMLDialogElement;
 const dialogText = byId("message-text");
 
+byId("boot-error").remove(); // the script runs (on file:// it does not)
+if (!window.isSecureContext) {
+  // OPFS and Web Locks exist only on https:// pages and http://localhost
+  const p = document.createElement("p");
+  p.className = "error";
+  p.textContent =
+    "JSKINT needs a secure page to store games: open it via https:// (or http://localhost).";
+  libraryEl.replaceChildren(p);
+  throw new Error("JSKINT needs a secure context (https:// or http://localhost)");
+}
+
 const audio = new BrowserAudio();
 const library = await Library.open();
 const files = new FileBrowser(byId("files") as HTMLDialogElement, library, showMessage);

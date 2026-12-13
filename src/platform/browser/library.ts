@@ -89,10 +89,11 @@ export class Library {
    */
   async withGames<T>(games: readonly string[], fn: () => Promise<T>): Promise<T> {
     const keys = [...new Set(games.map(nameKey))].sort();
+    const locks = webLocks();
     const run = async (i: number): Promise<T> => {
       const key = keys[i];
-      if (key === undefined) return fn();
-      return navigator.locks.request(lockName(key), { ifAvailable: true }, async (lock) => {
+      if (key === undefined || !locks) return fn();
+      return locks.request(lockName(key), { ifAvailable: true }, async (lock) => {
         if (!lock) throw new GameBusyError(games.find((g) => nameKey(g) === key) ?? key);
         return run(i + 1);
       });
@@ -109,8 +110,13 @@ export class Library {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
+    const locks = webLocks();
     const got = await new Promise<boolean>((resolve) => {
-      void navigator.locks.request(lockName(nameKey(game)), { ifAvailable: true }, async (lock) => {
+      if (!locks) {
+        resolve(true); // no Web Locks: nothing keeps a second tab out
+        return;
+      }
+      void locks.request(lockName(nameKey(game)), { ifAvailable: true }, async (lock) => {
         resolve(lock !== null);
         if (lock) await held;
       });
@@ -214,3 +220,6 @@ export class Library {
 }
 
 const lockName = (key: string): string => `jskint-game:${key}`;
+
+/** The Web Locks API; missing in older browsers (then tabs are not kept apart). */
+const webLocks = (): LockManager | undefined => (navigator as { locks?: LockManager }).locks;

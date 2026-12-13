@@ -201,3 +201,14 @@ button.link {
 .badge.saved {
   background: #3a6b3a;
 }
+
+.error {
+  padding: 0.8em 1em;
+  border: 1px solid #a55;
+  border-radius: 6px;
+  background: #3a2626;
+}
+
+#stage > .error {
+  margin: 1.5em;
+}
