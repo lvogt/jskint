@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { KELoadError, loadKE, requiresNewerInterpreter } from "./ke.ts";
+import { KE_SLACK, KELoadError, loadKE, requiresNewerInterpreter } from "./ke.ts";
 
 function makeKE(opts: {
   major?: number;
@@ -27,13 +27,20 @@ describe("loadKE", () => {
   it("lays out code, zero data and stack like LoadKEFile", () => {
     const ke = loadKE(makeKE({ code: [1, 2, 3, 4], zeroSize: 8, stackSize: 16 }), "main.ke");
     expect(ke.codeSize).toBe(24);
-    expect(ke.mem.size).toBe(24 + 8 + 16);
+    expect(ke.mem.size).toBe(24 + 8 + 16 + KE_SLACK);
     expect(ke.stackBase).toBe(32);
     expect(ke.reg4).toBe(32);
     expect(ke.reg5).toBe(32);
     expect(ke.mem.view.getUint32(20, true)).toBe(0x04030201);
     expect(ke.mem.view.getUint32(24, true)).toBe(0);
     expect([ke.reqMajor, ke.reqMinor]).toEqual([4, 3]);
+  });
+
+  it("has zeroed slack after the stack (C reads past the end without crashing)", () => {
+    const ke = loadKE(makeKE({ code: [0xff, 0xff], zeroSize: 4, stackSize: 4 }), "main.ke");
+    const end = 22 + 4 + 4;
+    expect(ke.mem.bytes.subarray(end).every((b) => b === 0)).toBe(true);
+    expect(ke.mem.view.getUint32(end, true)).toBe(0);
   });
 
   it("rejects short files, wrong magic and truncated code", () => {

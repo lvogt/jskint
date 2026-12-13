@@ -65,6 +65,15 @@ export function requiresNewerInterpreter(major: number, minor: number): boolean 
 /** Largest .KE memory block (code + zero data + stack) a load attempts, like a 32-bit malloc. */
 const MAX_KE_MEMORY = 0x7fffffff;
 
+/**
+ * Zeroed bytes after the .KE memory. C mallocs exactly code + zero data + stack, but reading
+ * a little past the end does not crash there: a block this large comes from its own pages
+ * (VirtualAlloc), and the rest of the last page is readable and zero. Games rely on it
+ * without knowing: Moriarty's quit handler, after printing, reads a dword at [R6 + 0x10] with
+ * R6 left 16 bytes below the end of the stack, i.e. exactly at the end of the memory.
+ */
+export const KE_SLACK = 4096;
+
 /** Parses a .KE file image (port of LoadKEFile). Throws KELoadError on invalid input. */
 export function loadKE(file: Uint8Array, name: string): KE {
   if (file.length < HEADER_SIZE) {
@@ -95,8 +104,8 @@ export function loadKE(file: Uint8Array, name: string): KE {
   let mem: KMemory;
   try {
     if (memlen > MAX_KE_MEMORY) throw new RangeError("too large");
-    // Zero data and stack are zero-initialized by the Uint8Array.
-    mem = new KMemory(memlen);
+    // Zero data, stack and slack are zero-initialized by the Uint8Array.
+    mem = new KMemory(memlen + KE_SLACK);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new KELoadError("Error allocating .KE memory");
