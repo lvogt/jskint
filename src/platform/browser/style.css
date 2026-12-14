@@ -30,6 +30,30 @@ body {
   flex: 1;
 }
 
+/* narrow screens: the buttons keep their size, the title gets shortened */
+#bar > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+#bar > #status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  #bar {
+    gap: 0.4em;
+    padding-inline: 0.5em;
+  }
+
+  #bar button {
+    padding-inline: 0.6em;
+  }
+}
+
 #stage {
   position: relative;
   flex: 1;
@@ -52,6 +76,10 @@ button,
 #window {
   position: absolute;
   inset: 0;
+  /* a scaled-down, letterboxed client area sits in the middle */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   background: #000;
 }
@@ -72,6 +100,11 @@ button,
   /* crisp when the browser scales the canvas to device pixels */
   image-rendering: pixelated;
   cursor: default;
+}
+
+/* a client area larger than the page: scaled down smoothly (pixelated drops whole pixels) */
+.kint-screen.scaled {
+  image-rendering: auto;
 }
 
 #message {

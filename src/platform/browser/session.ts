@@ -113,8 +113,7 @@ export class GameSession implements Platform {
       this.options.onProgress,
     );
     for (const f of failed) this.options.warn?.(`JPEG not decodable: ${f}`);
-    const size = this.display.measure();
-    this.display.setSize(size.w, size.h);
+    this.display.fit();
     this.lastSize = this.sizeKey();
     const signal = this.abort.signal;
     this.observer = new ResizeObserver(() => {
@@ -236,7 +235,11 @@ export class GameSession implements Platform {
   private present(): void {
     const rect = this.program.takePainted();
     const screen = this.program.gfx.kBuf;
-    if (rect && screen) this.display.present(screen, rect);
+    if (rect && screen) {
+      // a game that draws past its scaled-down window gets a larger one (and draws again)
+      if (this.display.grow(rect)) this.resized();
+      this.display.present(screen, rect);
+    }
   }
 
   private sizeKey(): string {
@@ -245,8 +248,7 @@ export class GameSession implements Platform {
   }
 
   private resized(): void {
-    const { w, h } = this.display.measure();
-    this.display.setSize(w, h);
+    this.display.fit();
     const key = this.sizeKey();
     if (key === this.lastSize) return;
     this.lastSize = key;
@@ -318,7 +320,11 @@ export class GameSession implements Platform {
   }
 
   screenSize(): { w: number; h: number } {
-    return { w: toKint(screen.width), h: toKint(screen.height) };
+    // never smaller than the window: a phone's screen is, the client area at least 640 x 480
+    return {
+      w: Math.max(toKint(screen.width), this.display.width),
+      h: Math.max(toKint(screen.height), this.display.height),
+    };
   }
 
   systemMessage(text: string): void {
