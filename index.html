@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>JSKINT</title>
+    <meta name="theme-color" content="#333333" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/platform/browser/style.css" />
   </head>
   <body>
@@ -48,6 +51,10 @@
       </section>
       <div id="window" hidden></div>
     </main>
+    <div id="update" class="banner" hidden>
+      A new version of JSKINT is ready.
+      <button id="update-reload" type="button" class="primary">Reload</button>
+    </div>
     <dialog id="files"></dialog>
     <div id="game-menu" class="menu" popover></div>
     <dialog id="add">

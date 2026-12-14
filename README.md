@@ -17,6 +17,11 @@ pnpm dev          # Vite dev server
 pnpm check        # typecheck + lint + format check + tests
 ```
 
+`pnpm build` writes `dist/`, a static site that works from any folder of a web server. It
+is a PWA: over HTTPS (or on localhost) its service worker (`src/sw/`) keeps the build for
+offline use and browsers offer to install it as an app. A new build shows a "new version"
+banner; reloading switches to it. The dev server registers no service worker.
+
 ## Layout
 
 - `src/core/` – platform-free interpreter (CPU, memory, .KE loader, …). Type-checked
@@ -24,7 +29,8 @@ pnpm check        # typecheck + lint + format check + tests
 - `src/core/vfs/` – virtual file system: install + AppData volumes, KINT file functions,
   zip, import (see its README).
 - `src/core/gfx/` – software framebuffer and the KINT graphics functions (see its README).
-- `src/platform/browser/` – canvas, input, audio, main loop.
+- `src/platform/browser/` – canvas, input, audio, main loop, library page.
+- `src/sw/` – the service worker (offline use; the build fills in its file list).
 - `reference/` – harnesses for building the original C CPU and graphics functions as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).

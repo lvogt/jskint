@@ -399,3 +399,18 @@ button.link {
 #stage > .error {
   margin: 1.5em;
 }
+
+/* "a new version is ready" */
+.banner {
+  position: fixed;
+  right: 1em;
+  bottom: 1em;
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  padding: 0.6em 0.8em 0.6em 1em;
+  border: 1px solid #4c86c0;
+  border-radius: 8px;
+  background: #2a3440;
+  box-shadow: 0 6px 20px #0008;
+}

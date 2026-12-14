@@ -12,6 +12,7 @@ import {
   zipEntries,
 } from "./import.ts";
 import { GameBusyError, type GameCard, Library } from "./library.ts";
+import { registerServiceWorker } from "./pwa.ts";
 import { GameSession } from "./session.ts";
 
 declare global {
@@ -421,13 +422,27 @@ quitButton.addEventListener("click", () => {
   session?.display.canvas.focus();
 });
 
+let leaving = false; // the user already agreed to end the game
+
 window.addEventListener("beforeunload", (e) => {
-  if (session) e.preventDefault();
+  if (session && !leaving) e.preventDefault();
 });
 // write what the game saved before the page goes (best effort: the page may not wait)
 window.addEventListener("pagehide", () => void library.flush());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void library.flush();
+});
+
+// ---- a new version (service worker) ------------------------------------------------------
+
+const updateBanner = byId("update");
+registerServiceWorker((applyUpdate) => {
+  updateBanner.hidden = false;
+  byId("update-reload").onclick = () => {
+    if (session && !confirm("Reloading ends the running game. Reload now?")) return;
+    leaving = true;
+    applyUpdate();
+  };
 });
 
 await renderGames();
