@@ -24,10 +24,12 @@ Implemented in `src/platform/browser/`: `volume.ts` (a MemFS mirrored to OPFS, l
 top-level folder), `library.ts` (both volumes, Web Locks per game, BroadcastChannel between
 tabs, imports, save zips) and `file-browser.ts`. The notes below are the contract it uses.
 
-- **Import**: `importInstall(install, entries)` takes `ImportEntry`s from a zip
-  (`zipImportEntries(ZipArchive.open(bytes))`) or from a dropped/picked folder (build the
-  entries in platform code). It finds the EKS folder via MAIN.KE / MUSIC / COMMONUI and
-  merges newer-wins. Entries that cannot be read (encrypted, unsupported method, corrupt)
+- **Import**: `importInstall(install, entries)` takes `ImportEntry`s laid out like an EKS
+  folder: from Kaser's Windows installers (`installerContents`, kaser-installer.ts), Mac
+  apps (`macAppContents`, mac-app.ts, folder names from kaser-games.ts), a dropped/picked
+  folder (entries built in platform code) or a zip (`zipImportEntries`; the page reads only
+  installers, Mac apps and save zips). It finds the EKS folder via MAIN.KE / MUSIC /
+  COMMONUI and merges newer-wins. Entries that cannot be read (encrypted, unsupported method, corrupt)
   or written are listed in `report.failed`; the rest is imported. Zip entries inflate only
   up to their declared size (`entries[].size`, for an overall budget before importing).
   `listGames(install)` feeds a game library.
