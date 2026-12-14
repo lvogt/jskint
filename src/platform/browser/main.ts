@@ -454,7 +454,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) void library.flush();
 });
 
-// ---- help and about ------------------------------------------------------------------------
+// ---- help, about, and a note for touch devices -------------------------------------------
 
 /** When this build was made: date and git commit (vite.config.ts). */
 declare const __JSKINT_BUILD__: string;
@@ -468,6 +468,28 @@ helpButton.addEventListener("click", () => {
 aboutButton.addEventListener("click", () => {
   aboutDialog.showModal();
 });
+
+// The games need a mouse (right button) and a keyboard: devices with neither get a note.
+const MOBILE_NOTE = "jskint.mobile-note";
+const storedNote = (): string | null => {
+  try {
+    return localStorage.getItem(MOBILE_NOTE);
+  } catch {
+    return null;
+  }
+};
+if (matchMedia("not (any-pointer: fine)").matches && storedNote() !== "dismissed") {
+  const note = byId("mobile") as HTMLDialogElement;
+  note.addEventListener("close", () => {
+    if (!(byId("mobile-dismiss") as HTMLInputElement).checked) return;
+    try {
+      localStorage.setItem(MOBILE_NOTE, "dismissed");
+    } catch {
+      // not stored: the note comes again
+    }
+  });
+  note.showModal();
+}
 
 // ---- a new version (service worker) ------------------------------------------------------
 
