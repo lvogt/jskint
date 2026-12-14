@@ -15,6 +15,8 @@
       <strong>JSKINT</strong>
       <span id="status"></span>
       <span class="spacer"></span>
+      <button id="open-help" type="button">Help</button>
+      <button id="open-about" type="button">About</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
       <button id="quit" type="button" hidden>Quit</button>
     </header>
@@ -57,7 +59,7 @@
     </div>
     <dialog id="files"></dialog>
     <div id="game-menu" class="menu" popover></div>
-    <dialog id="add">
+    <dialog id="add" class="panel">
       <header>
         <strong>Add games</strong>
         <span class="spacer"></span>
@@ -96,6 +98,124 @@
           <button value="delete" class="danger">Delete</button>
         </p>
       </form>
+    </dialog>
+    <dialog id="help" class="panel">
+      <header>
+        <strong>Help</strong>
+        <span class="spacer"></span>
+        <form method="dialog"><button aria-label="Close">✕</button></form>
+      </header>
+      <div class="panel-body">
+        <h2>Adding games</h2>
+        <p>
+          JSKINT plays Everett Kaser's puzzle games, but it comes without any. Get them from
+          <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> – the free
+          trials, or the full versions you bought – then choose <b>Add games…</b> or drop them on
+          the page:
+        </p>
+        <ul>
+          <li>Windows installers (<code>.exe</code>), as downloaded. JSKINT only reads them.</li>
+          <li>Mac downloads (<code>.zip</code>), or the app itself.</li>
+          <li>The folder of a game installed on a computer, or the EKS folder with all of them.</li>
+        </ul>
+        <p>
+          Adding a game again updates it; its saves stay. Games made for KINT 6 (Sherlock 7 and a
+          few newer ones) do not run yet.
+        </p>
+
+        <h2>Playing</h2>
+        <p>
+          Click a game to play it. <b>Full screen</b> fills the screen, <b>Quit</b> closes the game
+          as closing its window would. A game runs in one tab at a time. Everything else is in a
+          game's menu (<b>⋯</b>).
+        </p>
+        <p>
+          The games are made for a mouse and a keyboard: many use the right mouse button, and they
+          ask for a player's name first.
+        </p>
+
+        <h2>Where games and saves are kept</h2>
+        <p>
+          In this browser on this device, in storage that belongs to this site (its address).
+          Nothing is uploaded. Another browser, another device or JSKINT at another address has a
+          library of its own.
+        </p>
+        <p>
+          <b>All files…</b>, and <b>Files…</b> in a game's menu, open a file browser with the
+          installed files and the saves.
+        </p>
+
+        <h2>How long they are kept</h2>
+        <p>Until you delete them – but the browser may delete them too:</p>
+        <ul>
+          <li>
+            Clearing the site data (or all browsing data) of this site deletes all games and saves.
+            In a private window, everything is gone when it closes.
+          </li>
+          <li>
+            When disk space runs low, browsers may clear the storage of sites, unless it is marked
+            as persistent. JSKINT asks for that when you add games; below the games it says if the
+            browser did not grant it.
+          </li>
+          <li>
+            Safari deletes the data of sites you have not used for a while (seven days of using
+            Safari), unless JSKINT is added to the Dock or the Home Screen.
+          </li>
+        </ul>
+        <p>
+          Games can be added again from their downloads, saves cannot: export them now and then.
+        </p>
+
+        <h2>Saves</h2>
+        <p>
+          In a game's menu, <b>Export saves…</b> downloads its saves (players, progress, settings)
+          as a zip, and <b>Import saves…</b> replaces them with such a zip – for a backup, or to
+          move them to another browser or device. Deleting a game asks whether to delete its saves
+          too.
+        </p>
+
+        <section id="help-pwa">
+          <h2>As an app, and offline</h2>
+          <p>
+            JSKINT can be installed as an app (in the browser's menu: <i>Install</i>, or
+            <i>Add to Dock</i> / <i>Add to Home Screen</i>). Once loaded, it also works offline.
+            When a new version is out, a note offers to reload.
+          </p>
+        </section>
+      </div>
+    </dialog>
+    <dialog id="about" class="panel">
+      <header>
+        <strong>About JSKINT</strong>
+        <span class="spacer"></span>
+        <form method="dialog"><button aria-label="Close">✕</button></form>
+      </header>
+      <div class="panel-body about">
+        <p class="about-title">
+          <img src="/favicon.svg" alt="" width="48" height="48" />
+          <span><b>JSKINT</b><br /><span id="about-build"></span></span>
+        </p>
+        <p>A browser port of KINT 5.0, the interpreter that runs Everett Kaser's puzzle games.</p>
+        <p>
+          KINT and the games are © Everett Kaser, Everett Kaser Software –
+          <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a>. JSKINT is
+          an unofficial port: Everett Kaser Software did not make it and does not support it.
+        </p>
+        <p>
+          The games are not part of JSKINT. Get them from kaser.com – and if you like one, buy it.
+        </p>
+        <p>
+          JSKINT is ported from the KINT 5.0 source code, used under its license: for personal,
+          non-commercial use only.
+        </p>
+        <p>
+          Music is played with
+          <a href="https://github.com/g200kg/webaudio-tinysynth" target="_blank" rel="noopener"
+            >webaudio-tinysynth</a
+          >
+          by g200kg (Tatsuya Shinyagaito), under the Apache License 2.0.
+        </p>
+      </div>
     </dialog>
     <dialog id="message">
       <p id="message-text"></p>

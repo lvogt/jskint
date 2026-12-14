@@ -103,6 +103,24 @@ export class Library {
     return new Library(root, install, appData, persistent);
   }
 
+  /**
+   * Asks the browser to keep the library when disk space runs low (persistent storage).
+   * True if it does.
+   */
+  async keep(): Promise<boolean> {
+    if (!this.persistent) return false;
+    try {
+      return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether the browser keeps the library when disk space runs low. */
+  async kept(): Promise<boolean> {
+    return this.persistent && (await navigator.storage.persisted().catch(() => false));
+  }
+
   /** The installed games (folders with a MAIN.KE), sorted by name. */
   async games(): Promise<string[]> {
     const games: string[] = [];

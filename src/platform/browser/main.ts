@@ -12,7 +12,7 @@ import {
   zipEntries,
 } from "./import.ts";
 import { GameBusyError, type GameCard, Library } from "./library.ts";
-import { registerServiceWorker } from "./pwa.ts";
+import { pwaSupport, registerServiceWorker } from "./pwa.ts";
 import { GameSession } from "./session.ts";
 
 declare global {
@@ -36,6 +36,9 @@ const gameMenu = byId("game-menu");
 const storageInfo = byId("storage");
 const windowEl = byId("window");
 const fullscreenButton = byId("fullscreen") as HTMLButtonElement;
+const helpButton = byId("open-help") as HTMLButtonElement;
+const aboutButton = byId("open-about") as HTMLButtonElement;
+const helpDialog = byId("help") as HTMLDialogElement;
 const quitButton = byId("quit") as HTMLButtonElement;
 const drop = byId("drop");
 const dialog = byId("message") as HTMLDialogElement;
@@ -176,11 +179,24 @@ function renderGames(): Promise<void> {
     const estimate = await navigator.storage.estimate().catch(() => null);
     const used =
       estimate?.usage === undefined ? "" : `${(estimate.usage / 1048576).toFixed(0)} MB stored`;
-    storageInfo.textContent = !library.persistent
-      ? "This browser cannot store files: added games are lost when the page closes."
-      : cards.length > 0
-        ? used
-        : "";
+    if (!library.persistent) {
+      storageInfo.textContent =
+        "This browser cannot store files: added games are lost when the page closes.";
+    } else if (cards.length === 0) {
+      storageInfo.textContent = "";
+    } else if (await library.kept()) {
+      storageInfo.textContent = used;
+    } else {
+      const help = button("see Help", () => {
+        helpDialog.showModal();
+      });
+      help.className = "link";
+      storageInfo.replaceChildren(
+        `${used} · the browser may delete it when disk space runs low (`,
+        help,
+        ")",
+      );
+    }
   });
   return rendering;
 }
@@ -203,12 +219,14 @@ async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]
   // the jobs are awaited in turn: a later one failing early is handled below, not unhandled
   for (const job of jobs) job.source.catch(() => undefined);
   status.textContent = "Adding…";
+  let added = false;
   for (const job of jobs) {
     try {
       const source = await job.source;
       const report = await library.import(source.entries, job.name, source.games);
       if (!report) showMessage(`No game (MAIN.KE) found in ${job.name}.`);
       else {
+        added = true;
         for (const f of report.failed) console.warn(`Import: ${f.path}: ${f.error}`);
         if (report.failed.length > 0) {
           showMessage(
@@ -225,6 +243,7 @@ async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]
     }
   }
   status.textContent = "";
+  if (added) await library.keep(); // games worth keeping: ask for persistent storage
   await renderGames();
 }
 
@@ -359,6 +378,7 @@ function ended(end: ProgramEnd): void {
   windowEl.hidden = true;
   libraryEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = true;
+  helpButton.hidden = aboutButton.hidden = false;
   document.title = "JSKINT";
   if (document.fullscreenElement) void document.exitFullscreen();
   if (end.reason === "crash") {
@@ -393,6 +413,7 @@ async function start(card: GameCard): Promise<void> {
   libraryEl.hidden = true;
   windowEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = false;
+  helpButton.hidden = aboutButton.hidden = true;
   session = new GameSession({
     container: windowEl,
     install: library.install.fs,
@@ -431,6 +452,21 @@ window.addEventListener("beforeunload", (e) => {
 window.addEventListener("pagehide", () => void library.flush());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void library.flush();
+});
+
+// ---- help and about ------------------------------------------------------------------------
+
+/** When this build was made: date and git commit (vite.config.ts). */
+declare const __JSKINT_BUILD__: string;
+
+const aboutDialog = byId("about") as HTMLDialogElement;
+if (!pwaSupport) byId("help-pwa").remove();
+byId("about-build").textContent = `Build ${__JSKINT_BUILD__}`;
+helpButton.addEventListener("click", () => {
+  helpDialog.showModal();
+});
+aboutButton.addEventListener("click", () => {
+  aboutDialog.showModal();
 });
 
 // ---- a new version (service worker) ------------------------------------------------------

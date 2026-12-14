@@ -1,6 +1,9 @@
 /** False in builds without PWA support (JSKINT_PWA=false, see vite.config.ts). */
 declare const __JSKINT_PWA__: boolean;
 
+/** Whether this build installs as an app and works offline. */
+export const pwaSupport = __JSKINT_PWA__;
+
 /**
  * The service worker (src/sw/sw.ts, built pages with PWA support only): offline use and
  * installing as an app. When a new version has been downloaded, `onUpdate` shows it;

@@ -85,8 +85,17 @@ button.danger {
   border-color: #b04a4a;
 }
 
-a {
+a,
+button.link {
   color: #9cf;
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: inherit;
+  text-decoration: underline;
 }
 
 /* the library: a bar, game tiles */
@@ -251,7 +260,7 @@ img.tile-icon.pixelated {
 }
 
 /* dialogs */
-#add,
+.panel,
 #delete,
 #message {
   background: #2a2a2a;
@@ -260,21 +269,64 @@ img.tile-icon.pixelated {
   border-radius: 8px;
 }
 
-#add {
+/* a dialog with a title bar */
+.panel {
   width: min(34em, 90vw);
+  max-height: 85vh;
   padding: 0;
 }
 
-#add header {
+.panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel header {
   display: flex;
   align-items: center;
   padding: 0.6em 0.9em;
   background: #333;
 }
 
-#add header button {
+.panel header button {
   border: none;
   background: none;
+}
+
+.panel-body {
+  overflow: auto;
+  padding: 0 1.2em 0.6em;
+  line-height: 1.45;
+}
+
+#help {
+  width: min(42em, 92vw);
+}
+
+#help h2 {
+  margin: 1.1em 0 0.3em;
+  font-size: 1.05em;
+}
+
+#help ul {
+  padding-left: 1.3em;
+}
+
+#help li + li {
+  margin-top: 0.3em;
+}
+
+.about-title {
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  margin-top: 1.2em;
+  font-size: 1.1em;
+}
+
+#about-build {
+  color: #999;
+  font-size: 0.85em;
 }
 
 #drop {

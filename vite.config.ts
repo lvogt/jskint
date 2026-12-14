@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -57,12 +58,27 @@ function serviceWorker(pwa: boolean): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+/** The build's date and git commit, for the About dialog ("development" on the dev server). */
+function buildStamp(command: string): string {
+  if (command !== "build") return "development";
+  const date = new Date().toISOString().slice(0, 10);
+  try {
+    const commit = execSync("git describe --always --dirty", { encoding: "utf8" }).trim();
+    return `${date} (${commit})`;
+  } catch {
+    return date;
+  }
+}
+
+export default defineConfig(({ command, mode }) => {
   const pwa = pwaEnabled(loadEnv(mode, process.cwd(), "JSKINT_")["JSKINT_PWA"]);
   return {
     // relative asset paths: the build works from any folder of a static web server
     base: "./",
-    define: { __JSKINT_PWA__: JSON.stringify(pwa) },
+    define: {
+      __JSKINT_PWA__: JSON.stringify(pwa),
+      __JSKINT_BUILD__: JSON.stringify(buildStamp(command)),
+    },
     plugins: [serviceWorker(pwa)],
     build: {
       rolldownOptions: {
