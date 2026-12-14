@@ -17,6 +17,16 @@
       <span class="spacer"></span>
       <button id="open-help" type="button">Help</button>
       <button id="open-about" type="button">About</button>
+      <button
+        id="touch-right"
+        type="button"
+        aria-pressed="false"
+        title="Touches are right clicks (otherwise: a long press)"
+        hidden
+      >
+        Right click
+      </button>
+      <button id="touch-keys" type="button" title="On-screen keyboard" hidden>⌨</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
       <button id="quit" type="button" hidden>Quit</button>
     </header>
@@ -131,7 +141,9 @@
         </p>
         <p>
           The games are made for a mouse and a keyboard: many use the right mouse button, and they
-          ask for a player's name first.
+          ask for a player's name first. On a touch screen, a long press is a right click. On
+          devices without a mouse, the top bar also has <b>Right click</b> (taps are right clicks
+          while it is on) and <b>⌨</b> (the on-screen keyboard).
         </p>
 
         <h2>Where games and saves are kept</h2>
@@ -222,11 +234,15 @@
       <form method="dialog">
         <p><b>Made for a computer</b></p>
         <p>
-          Everett Kaser's games are made for a mouse and a keyboard. On this device, a tap works as
-          a left click, but there is no right click, which many games use, and no on-screen keyboard
-          comes up – for a player's name, for example. Small screens may not fit a game.
+          Everett Kaser's games are made for a mouse and a keyboard. On this device, while a game
+          runs:
         </p>
-        <p>You can go on anyway.</p>
+        <ul>
+          <li>a tap is a click, and a long press is a right click, which many games use;</li>
+          <li><b>Right click</b> in the top bar makes every tap a right click until turned off;</li>
+          <li><b>⌨</b> brings up the on-screen keyboard, e.g. for a player's name.</li>
+        </ul>
+        <p>Small screens may not fit a game.</p>
         <label><input id="mobile-dismiss" type="checkbox" /> Do not show this again</label>
         <p class="dialog-buttons"><button class="primary">Continue</button></p>
       </form>

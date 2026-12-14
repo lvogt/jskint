@@ -2,6 +2,7 @@ import type { WinMsg } from "../../core/program/program.ts";
 import { WHEEL_DELTA } from "../../core/program/program.ts";
 import type { Display } from "./display.ts";
 import { isSysKey, mouseKeys, typedChars, virtualKey } from "./keys.ts";
+import { textChange, TouchClicks, type TouchPoint, typingMessages } from "./touch.ts";
 
 /** Keys the browser keeps (reload, full screen, developer tools). */
 function browserKey(e: KeyboardEvent): boolean {
@@ -17,9 +18,13 @@ const BUTTONS = ["left", "middle", "right", "x1", "x2"] as const;
 /** `MouseEvent.button` number of each `MouseEvent.buttons` bit. */
 const BIT_BUTTON = [0, 2, 1, 3, 4];
 
+/** The text kept in the on-screen keyboard's field: something to delete with Backspace. */
+const KEYBOARD_TEXT = " ";
+
 /**
  * Keyboard and mouse events of the canvas as window messages (WM_KEYDOWN, WM_CHAR,
- * WM_MOUSEMOVE, WM_xBUTTONDOWN, WM_MOUSEWHEEL ...).
+ * WM_MOUSEMOVE, WM_xBUTTONDOWN, WM_MOUSEWHEEL ...). Touches become clicks (touch.ts); a
+ * hidden text field brings up the on-screen keyboard (`toggleKeyboard`).
  */
 export class Input {
   private readonly display: Display;
@@ -28,12 +33,27 @@ export class Input {
   private buttons = 0;
   private pointerId: number | null = null;
   private wheel = { x: 0, y: 0 };
+  private readonly touches: TouchClicks;
+  /** Focused, it brings up the on-screen keyboard; what is typed into it goes to the game. */
+  private readonly keyboard: HTMLInputElement;
+  private keyboardText = KEYBOARD_TEXT;
 
   constructor(display: Display, post: (msg: WinMsg) => void) {
     this.display = display;
     this.post = post;
     const canvas = display.canvas;
     const opts = { signal: this.abort.signal };
+    this.touches = new TouchClicks({
+      post,
+      setTimer: (callback, ms) => window.setTimeout(callback, ms),
+      clearTimer: (id) => {
+        window.clearTimeout(id);
+      },
+      onLongPress: () => {
+        if ("vibrate" in navigator) navigator.vibrate(15);
+      },
+    });
+    this.keyboard = this.keyboardField();
     canvas.addEventListener(
       "keydown",
       (e) => {
@@ -84,6 +104,13 @@ export class Input {
       opts,
     );
     canvas.addEventListener(
+      "pointercancel",
+      (e) => {
+        if (e.pointerType === "touch" && e.isPrimary) this.touches.cancel();
+      },
+      opts,
+    );
+    canvas.addEventListener(
       "lostpointercapture",
       () => {
         this.pointerId = null;
@@ -101,8 +128,69 @@ export class Input {
       canvas.releasePointerCapture(this.pointerId);
   }
 
+  /** Touches are right clicks (on) or clicks with long presses as right clicks (off). */
+  set rightClicks(on: boolean) {
+    this.touches.rightClicks = on;
+  }
+
+  /** Brings up the on-screen keyboard, or puts it away. True if it is up now. */
+  toggleKeyboard(): boolean {
+    if (document.activeElement === this.keyboard) {
+      this.display.canvas.focus({ preventScroll: true });
+      return false;
+    }
+    this.keyboard.focus({ preventScroll: true });
+    return true;
+  }
+
   dispose(): void {
     this.abort.abort();
+    this.touches.cancel();
+    this.keyboard.remove();
+  }
+
+  /** The hidden text field of the on-screen keyboard, next to the canvas. */
+  private keyboardField(): HTMLInputElement {
+    const field = document.createElement("input");
+    field.className = "kint-keyboard";
+    field.setAttribute("aria-hidden", "true");
+    field.tabIndex = -1;
+    field.autocomplete = "off";
+    field.autocapitalize = "off";
+    field.spellcheck = false;
+    field.setAttribute("autocorrect", "off");
+    field.value = KEYBOARD_TEXT;
+    const opts = { signal: this.abort.signal };
+    // Real key events (physical keyboards, iOS) go the canvas's way; keyboards that send
+    // "Unidentified" keys (Android) type into the field, and the change is what was typed.
+    const virtual = (e: KeyboardEvent): boolean =>
+      e.isComposing || e.key === "Unidentified" || e.key === "Process";
+    field.addEventListener(
+      "keydown",
+      (e) => {
+        if (!virtual(e)) this.key(e, true);
+      },
+      opts,
+    );
+    field.addEventListener(
+      "keyup",
+      (e) => {
+        if (!virtual(e)) this.key(e, false);
+      },
+      opts,
+    );
+    field.addEventListener(
+      "input",
+      () => {
+        const { deleted, added } = textChange(this.keyboardText, field.value);
+        for (const msg of typingMessages(deleted, added)) this.post(msg);
+        if (field.value === "") field.value = KEYBOARD_TEXT; // keep something to delete
+        this.keyboardText = field.value;
+      },
+      opts,
+    );
+    this.display.canvas.after(field);
+    return field;
   }
 
   private key(e: KeyboardEvent, down: boolean): void {
@@ -114,6 +202,10 @@ export class Input {
   }
 
   private pointer(e: PointerEvent): void {
+    if (e.pointerType === "touch") {
+      this.touch(e);
+      return;
+    }
     if (e.pointerType !== "mouse" && !e.isPrimary) return;
     e.preventDefault();
     if (e.type === "pointerdown") {
@@ -131,6 +223,25 @@ export class Input {
     }
     this.buttons = e.buttons;
     if (e.type === "pointermove") this.post({ type: "mouseMove", x, y, mk });
+  }
+
+  private touch(e: PointerEvent): void {
+    if (!e.isPrimary) return;
+    e.preventDefault();
+    const { x, y } = this.display.clientPoint(e.clientX, e.clientY);
+    const p: TouchPoint = { screenX: e.clientX, screenY: e.clientY, x, y };
+    if (e.type === "pointerdown") {
+      this.pointerId = e.pointerId;
+      // the on-screen keyboard stays up while the game is touched
+      if (document.activeElement !== this.keyboard) {
+        this.display.canvas.focus({ preventScroll: true });
+      }
+      this.touches.down(p);
+    } else if (e.type === "pointermove") {
+      this.touches.move(p);
+    } else {
+      this.touches.up(p);
+    }
   }
 
   private onWheel(e: WheelEvent): void {

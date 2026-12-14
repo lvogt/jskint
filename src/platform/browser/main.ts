@@ -36,6 +36,10 @@ const gameMenu = byId("game-menu");
 const storageInfo = byId("storage");
 const windowEl = byId("window");
 const fullscreenButton = byId("fullscreen") as HTMLButtonElement;
+const touchRight = byId("touch-right") as HTMLButtonElement;
+const touchKeys = byId("touch-keys") as HTMLButtonElement;
+/** No mouse or trackpad at all (phones, tablets): touch controls and a note. */
+const touchOnly = matchMedia("not (any-pointer: fine)").matches;
 const helpButton = byId("open-help") as HTMLButtonElement;
 const aboutButton = byId("open-about") as HTMLButtonElement;
 const helpDialog = byId("help") as HTMLDialogElement;
@@ -378,6 +382,7 @@ function ended(end: ProgramEnd): void {
   windowEl.hidden = true;
   libraryEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = true;
+  touchRight.hidden = touchKeys.hidden = true;
   helpButton.hidden = aboutButton.hidden = false;
   document.title = "JSKINT";
   if (document.fullscreenElement) void document.exitFullscreen();
@@ -413,6 +418,8 @@ async function start(card: GameCard): Promise<void> {
   libraryEl.hidden = true;
   windowEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = false;
+  touchRight.hidden = touchKeys.hidden = !touchOnly;
+  touchRight.setAttribute("aria-pressed", "false");
   helpButton.hidden = aboutButton.hidden = true;
   session = new GameSession({
     container: windowEl,
@@ -441,6 +448,24 @@ fullscreenButton.addEventListener("click", () => {
 quitButton.addEventListener("click", () => {
   session?.close();
   session?.display.canvas.focus();
+});
+
+// The touch buttons take no focus: the game (or its on-screen keyboard) keeps it.
+for (const b of [touchRight, touchKeys]) {
+  for (const type of ["pointerdown", "mousedown"]) {
+    b.addEventListener(type, (e) => {
+      e.preventDefault();
+    });
+  }
+}
+touchRight.addEventListener("click", () => {
+  if (!session) return;
+  const on = touchRight.getAttribute("aria-pressed") !== "true";
+  touchRight.setAttribute("aria-pressed", String(on));
+  session.rightClicks = on;
+});
+touchKeys.addEventListener("click", () => {
+  session?.toggleKeyboard();
 });
 
 let leaving = false; // the user already agreed to end the game
@@ -478,7 +503,7 @@ const storedNote = (): string | null => {
     return null;
   }
 };
-if (matchMedia("not (any-pointer: fine)").matches && storedNote() !== "dismissed") {
+if (touchOnly && storedNote() !== "dismissed") {
   const note = byId("mobile") as HTMLDialogElement;
   note.addEventListener("close", () => {
     if (!(byId("mobile-dismiss") as HTMLInputElement).checked) return;

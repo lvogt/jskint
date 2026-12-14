@@ -64,6 +64,11 @@ button,
 .kint-screen {
   display: block;
   outline: none;
+  /* touches are the game's: no scrolling, zooming, text selection or long-press callout */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   /* crisp when the browser scales the canvas to device pixels */
   image-rendering: pixelated;
   cursor: default;
@@ -333,6 +338,29 @@ img.tile-icon.pixelated {
 #mobile {
   max-width: min(28em, 90vw);
   line-height: 1.45;
+}
+
+#mobile ul {
+  padding-left: 1.3em;
+}
+
+/* the on-screen keyboard's text field: focusable, but not seen (16px: iOS does not zoom) */
+.kint-keyboard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+button[aria-pressed="true"] {
+  background: #2d5a88;
+  border-color: #9cf;
 }
 
 #drop {

@@ -154,6 +154,16 @@ export class GameSession implements Platform {
     this.step();
   }
 
+  /** Touches are right clicks (the "Right click" toggle of touch devices). */
+  set rightClicks(on: boolean) {
+    this.input.rightClicks = on;
+  }
+
+  /** Brings up the on-screen keyboard, or puts it away. True if it is up now. */
+  toggleKeyboard(): boolean {
+    return this.input.toggleKeyboard();
+  }
+
   /** WM_CLOSE: asks the program to quit (it may refuse). */
   close(): void {
     this.post({ type: "close" });
