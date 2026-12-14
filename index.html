@@ -21,33 +21,72 @@
         file.
       </p>
       <section id="library">
-        <div id="drop">
-          <p>Drop your EKS folder, a game folder or a zip of them here, or</p>
-          <p>
-            <label id="pick-folder-label" class="button"
-              >Open folder… <input id="pick-folder" type="file" webkitdirectory hidden
-            /></label>
-            <label class="button"
-              >Open zip… <input id="pick-zip" type="file" accept=".zip" multiple hidden
-            /></label>
-          </p>
-        </div>
-        <ul id="games"></ul>
-        <p class="library-footer">
+        <div class="library-bar">
+          <h1>Games</h1>
+          <span class="spacer"></span>
           <button
             id="browse-files"
             type="button"
             title="All installed and saved files, including the shared MUSIC and COMMONUI folders"
           >
-            Browse all files…
+            All files…
           </button>
-          <span id="storage"></span>
-        </p>
+          <button id="add-games" type="button" class="primary">Add games…</button>
+        </div>
+        <ul id="games"></ul>
+        <div id="empty" hidden>
+          <p class="empty-title">No games yet</p>
+          <p>
+            Add Kaser's Windows installers – the free trials from
+            <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> or the
+            ones you bought – or the folders of installed games.
+          </p>
+          <button id="add-first" type="button" class="primary">Add games…</button>
+        </div>
+        <p id="storage"></p>
         <input id="pick-saves" type="file" accept=".zip" hidden />
       </section>
       <div id="window" hidden></div>
     </main>
     <dialog id="files"></dialog>
+    <div id="game-menu" class="menu" popover></div>
+    <dialog id="add">
+      <header>
+        <strong>Add games</strong>
+        <span class="spacer"></span>
+        <form method="dialog"><button aria-label="Close">✕</button></form>
+      </header>
+      <div id="drop">
+        <p class="drop-title">Drop installers or game folders here</p>
+        <p>
+          Kaser's Windows installers (<code>.exe</code>): the free trials from
+          <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> or the ones
+          you bought. Or the folder of an installed game, or the EKS folder with all of them.
+        </p>
+        <p class="drop-buttons">
+          <label class="button primary"
+            >Choose installers…
+            <input id="pick-archive" type="file" accept=".exe,.zip" multiple hidden
+          /></label>
+          <label id="pick-folder-label" class="button"
+            >Choose folder… <input id="pick-folder" type="file" webkitdirectory hidden
+          /></label>
+        </p>
+      </div>
+      <p class="note">
+        Games made for KINT 6 (e.g. Sherlock 7, from the newest installers) do not run yet.
+      </p>
+    </dialog>
+    <dialog id="delete">
+      <form method="dialog">
+        <p id="delete-text"></p>
+        <label><input id="delete-saves" type="checkbox" /> Also delete its saved games</label>
+        <p class="dialog-buttons">
+          <button value="cancel">Cancel</button>
+          <button value="delete" class="danger">Delete</button>
+        </p>
+      </form>
+    </dialog>
     <dialog id="message">
       <p id="message-text"></p>
       <form method="dialog"><button>OK</button></form>

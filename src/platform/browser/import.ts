@@ -1,6 +1,40 @@
 import { findEksRoot, type ImportEntry, zipImportEntries } from "../../core/vfs/install.ts";
+import {
+  type InstalledGame,
+  installerContents,
+  isKaserInstaller,
+} from "../../core/vfs/kaser-installer.ts";
 import { nameKey } from "../../core/vfs/path.ts";
-import { ZipArchive } from "../../core/vfs/zip.ts";
+import { ZipArchive, ZipError } from "../../core/vfs/zip.ts";
+
+/** What an import reads: the files, and the games where the source describes them. */
+export interface ImportSource {
+  entries: ImportEntry[];
+  /** The games an installer installs (titles, programs). */
+  games?: InstalledGame[];
+}
+
+/** A file the user chose or dropped: a Kaser installer (.exe) or a zip of games. */
+export async function archiveSource(name: string, bytes: Uint8Array): Promise<ImportSource> {
+  let zip: ZipArchive;
+  try {
+    zip = ZipArchive.open(bytes);
+  } catch (e) {
+    if (!(e instanceof ZipError) || !/\.exe$/i.test(name)) throw e;
+    // e.g. the 7-Zip installers of KINT 6 games
+    throw new Error(
+      `${name} is not an installer JSKINT can read (only Kaser's WinZip-based ones)`,
+      {
+        cause: e,
+      },
+    );
+  }
+  if (!isKaserInstaller(zip)) return { entries: zipImportEntries(zip) };
+  return installerContents(zip);
+}
+
+/** Whether a file name is one `archiveSource` reads. */
+export const isArchiveName = (name: string): boolean => /\.(zip|exe)$/i.test(name);
 
 const fileEntry = (path: string, file: File): ImportEntry => ({
   path,
@@ -43,20 +77,26 @@ async function walkEntry(entry: FileSystemEntry, out: ImportEntry[]): Promise<vo
 }
 
 /**
- * What was dropped: folders (walked) and files; zip files are opened. Must be called during
- * the drop event (the items are only readable then; the reading itself may continue).
+ * What was dropped: folders (walked) and files; installers and zips are opened. Must be
+ * called during the drop event (the items are only readable then; the reading itself may
+ * continue).
  */
-export function droppedEntries(data: DataTransfer): Promise<ImportEntry[]>[] {
-  const jobs: Promise<ImportEntry[]>[] = [];
+export function droppedSources(
+  data: DataTransfer,
+): { name: string; source: Promise<ImportSource> }[] {
+  const jobs: { name: string; source: Promise<ImportSource> }[] = [];
   for (const item of Array.from(data.items)) {
     const entry = item.webkitGetAsEntry();
     if (!entry) continue;
-    if (entry.isFile && /\.zip$/i.test(entry.name)) {
-      const file = item.getAsFile();
-      if (file) jobs.push(file.arrayBuffer().then((b) => zipEntries(new Uint8Array(b))));
+    const file = entry.isFile && isArchiveName(entry.name) ? item.getAsFile() : null;
+    if (file) {
+      jobs.push({
+        name: entry.name,
+        source: file.arrayBuffer().then((b) => archiveSource(entry.name, new Uint8Array(b))),
+      });
     } else {
       const out: ImportEntry[] = [];
-      jobs.push(walkEntry(entry, out).then(() => out));
+      jobs.push({ name: entry.name, source: walkEntry(entry, out).then(() => ({ entries: out })) });
     }
   }
   return jobs;
@@ -94,7 +134,7 @@ export function importPlan(entries: readonly ImportEntry[], name: string): Impor
   const root = findEksRoot(entries.map((e) => e.path));
   if (root === null) return null;
   if (root === "game") {
-    const gameName = name.replace(/\.zip$/i, "").toUpperCase();
+    const gameName = name.replace(/\.(zip|exe)$/i, "").toUpperCase();
     return { gameName, folders: [gameName] };
   }
   const folders = new Map<string, string>();

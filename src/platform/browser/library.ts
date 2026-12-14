@@ -1,13 +1,40 @@
+import { exeIcon, type IconImage } from "../../core/pe-icon.ts";
 import { type ImportEntry, importInstall, type ImportReport } from "../../core/vfs/install.ts";
+import type { InstalledGame } from "../../core/vfs/kaser-installer.ts";
 import { nameKey } from "../../core/vfs/path.ts";
 import { writeZip, type ZipInput } from "../../core/vfs/zip.ts";
-import { type DirHandle, MemoryDir } from "./dir-handle.ts";
+import { type DirHandle, isNotFound, MemoryDir } from "./dir-handle.ts";
 import { importPlan } from "./import.ts";
 import { Volume } from "./volume.ts";
 
 /** The folders next to the game folders that every game uses (main.c BuildPath). */
 const SHARED = ["MUSIC", "COMMONUI"];
 const MAIN_KE = "MAIN.KE";
+/** The library's cards (titles, icons), keyed by game folder (nameKey). */
+const CARDS = "cards.json";
+
+/** What the library shows for a game. */
+export interface GameCard {
+  /** The game folder. */
+  readonly folder: string;
+  readonly title: string;
+  /** The program's icon as a data URL; null if it has none. */
+  readonly icon: string | null;
+  /** The icon's width in pixels (small ones are scaled up crisply). */
+  readonly iconSize: number;
+}
+
+interface StoredCard {
+  /** From the installer. */
+  title?: string;
+  /** The first window title the game set. */
+  learnedTitle?: string;
+  /** The program the installer's shortcut starts. */
+  exe?: string;
+  /** Unset: not looked for yet (the game was imported since). */
+  icon?: string | null;
+  iconSize?: number;
+}
 
 /** A game folder is locked (running or being changed), here or in another tab. */
 export class GameBusyError extends Error {
@@ -40,8 +67,11 @@ export class Library {
   onChange: () => void = () => undefined;
 
   private readonly channel = new BroadcastChannel("jskint-library");
+  private readonly root: DirHandle;
+  private cardWrites = Promise.resolve();
 
-  private constructor(install: Volume, appData: Volume, persistent: boolean) {
+  private constructor(root: DirHandle, install: Volume, appData: Volume, persistent: boolean) {
+    this.root = root;
     this.install = install;
     this.appData = appData;
     this.persistent = persistent;
@@ -71,7 +101,7 @@ export class Library {
     }
     const install = await Volume.open(await root.getDirectoryHandle("install", { create: true }));
     const appData = await Volume.open(await root.getDirectoryHandle("appdata", { create: true }));
-    return new Library(install, appData, persistent);
+    return new Library(root, install, appData, persistent);
   }
 
   /** The installed games (folders with a MAIN.KE), sorted by name. */
@@ -81,6 +111,48 @@ export class Library {
       if (await this.install.hasFile(folder, MAIN_KE)) games.push(folder);
     }
     return games.sort((a, b) => a.localeCompare(b));
+  }
+
+  /**
+   * The installed games as the library shows them, sorted by title. Looks for the icons of
+   * games imported since the last call (reading their programs).
+   */
+  async cards(): Promise<GameCard[]> {
+    const games = await this.games();
+    let changed = false;
+    const cards = await this.changeCards(async (stored) => {
+      for (const game of games) {
+        const card = (stored[nameKey(game)] ??= {});
+        if (card.icon !== undefined) continue;
+        const icon = await this.findIcon(game, card.exe);
+        card.icon = icon && iconUrl(icon);
+        card.iconSize = icon?.width ?? 0;
+        changed = true;
+      }
+      return changed;
+    });
+    return games
+      .map((folder) => {
+        const card = cards[nameKey(folder)] ?? {};
+        return {
+          folder,
+          title: card.title ?? card.learnedTitle ?? folder,
+          icon: card.icon ?? null,
+          iconSize: card.iconSize ?? 0,
+        };
+      })
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  /** Remembers the first window title a game sets (its name, for the library). */
+  async learnTitle(game: string, title: string): Promise<void> {
+    if (title.trim() === "") return;
+    await this.changeCards((cards) => {
+      const card = (cards[nameKey(game)] ??= {});
+      if (card.learnedTitle !== undefined) return Promise.resolve(false);
+      card.learnedTitle = title.trim();
+      return Promise.resolve(true);
+    });
   }
 
   /**
@@ -136,8 +208,15 @@ export class Library {
     return { release };
   }
 
-  /** Imports games (merging, newer files win) and stores them. */
-  async import(entries: readonly ImportEntry[], name: string): Promise<ImportReport | null> {
+  /**
+   * Imports games (merging, newer files win) and stores them. `games` are what an installer
+   * says about them (titles, programs).
+   */
+  async import(
+    entries: readonly ImportEntry[],
+    name: string,
+    games: readonly InstalledGame[] = [],
+  ): Promise<ImportReport | null> {
     const plan = importPlan(entries, name);
     if (!plan) return null;
     const report = await this.withGames(plan.folders, async () => {
@@ -149,16 +228,39 @@ export class Library {
       );
     });
     await this.install.flush();
+    await this.changeCards((cards) => {
+      for (const folder of report.games) {
+        const card = (cards[nameKey(folder)] ??= {});
+        delete card.icon; // its program may have changed
+        const game = games.find((g) => nameKey(g.folder) === nameKey(folder));
+        if (game) {
+          card.title = game.title;
+          if (game.exe === undefined) delete card.exe;
+          else card.exe = game.exe;
+        }
+      }
+      return Promise.resolve(report.games.length > 0);
+    });
     void navigator.storage.persist().catch(() => false);
     return report;
   }
 
-  /** Deletes a game's installed files and, with `saves`, its AppData. */
+  /**
+   * Deletes a game's installed files and, with `saves`, its AppData. Deleting the last game
+   * also deletes the shared folders (MUSIC, COMMONUI): nothing uses them any more.
+   */
   async deleteGame(game: string, saves: boolean): Promise<void> {
     await this.withGames([game], async () => {
       await this.install.removeFolder(game);
       if (saves) await this.appData.removeFolder(game);
     });
+    await this.changeCards((cards) =>
+      Promise.resolve(Reflect.deleteProperty(cards, nameKey(game))),
+    );
+    if ((await this.games()).length > 0) return;
+    for (const folder of await this.install.folders()) {
+      if (SHARED.includes(nameKey(folder))) await this.install.removeFolder(folder);
+    }
   }
 
   /** A zip of a game's AppData folder (paths start with the folder); null if it has none. */
@@ -206,6 +308,55 @@ export class Library {
     await Promise.all([this.install.flush(), this.appData.flush()]);
   }
 
+  /** The icon of a game's program: the one an installer named, else the largest. */
+  private async findIcon(game: string, exe: string | undefined): Promise<IconImage | null> {
+    const programs = await this.install.readFiles(
+      game,
+      (name) => /\.exe$/i.test(name) && !/^(un)?setup\.exe$/i.test(name),
+    );
+    const named = programs.filter((p) => exe !== undefined && nameKey(p.name) === nameKey(exe));
+    let best: IconImage | null = null;
+    for (const program of named.length > 0 ? named : programs) {
+      const icon = exeIcon(program.data);
+      if (icon && (!best || icon.width > best.width)) best = icon;
+    }
+    return best;
+  }
+
+  /**
+   * Reads the stored cards, lets `change` update them (it returns whether it did; then they
+   * are written back) and returns them. Changes run one at a time.
+   */
+  private changeCards(
+    change: (cards: Record<string, StoredCard>) => Promise<boolean>,
+  ): Promise<Record<string, StoredCard>> {
+    const run = this.cardWrites.then(async () => {
+      let cards: Record<string, StoredCard> = {};
+      try {
+        const file = await (await this.root.getFileHandle(CARDS)).getFile();
+        const parsed: unknown = JSON.parse(await file.text());
+        if (typeof parsed === "object" && parsed !== null) {
+          cards = parsed as Record<string, StoredCard>;
+        }
+      } catch (e) {
+        if (!isNotFound(e) && !(e instanceof SyntaxError)) throw e;
+      }
+      if (await change(cards)) {
+        const writable = await (
+          await this.root.getFileHandle(CARDS, { create: true })
+        ).createWritable();
+        await writable.write(new TextEncoder().encode(JSON.stringify(cards)));
+        await writable.close();
+      }
+      return cards;
+    });
+    this.cardWrites = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   private broadcast(volume: ChangeMessage["volume"], folders: string[]): void {
     if (folders.length === 0) return;
     const message: ChangeMessage = { volume, folders };
@@ -220,6 +371,23 @@ export class Library {
 }
 
 const lockName = (key: string): string => `jskint-game:${key}`;
+
+/** An icon as a data URL (PNG). */
+function iconUrl(icon: IconImage): string {
+  if (icon.kind === "png") {
+    let binary = "";
+    for (let i = 0; i < icon.png.length; i += 0x8000) {
+      binary += String.fromCharCode(...icon.png.subarray(i, i + 0x8000));
+    }
+    return `data:image/png;base64,${btoa(binary)}`;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = icon.width;
+  canvas.height = icon.height;
+  const pixels = new ImageData(new Uint8ClampedArray(icon.rgba), icon.width, icon.height);
+  canvas.getContext("2d")?.putImageData(pixels, 0, 0);
+  return canvas.toDataURL("image/png");
+}
 
 /** The Web Locks API; missing in older browsers (then tabs are not kept apart). */
 const webLocks = (): LockManager | undefined => (navigator as { locks?: LockManager }).locks;

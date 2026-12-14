@@ -17,6 +17,24 @@ async function tree(dir: DirHandle, prefix = ""): Promise<string[]> {
 }
 
 describe("Volume", () => {
+  it("reads chosen top-level files of a folder, loaded or not", async () => {
+    const dir = new MemoryDir();
+    const a = await Volume.open(dir);
+    a.fs.writeFile("Baker/BAKER.EXE", bytes("exe"));
+    a.fs.writeFile("Baker/MAIN.KE", bytes("ke"));
+    a.fs.writeFile("Baker/SUB/X.EXE", bytes("deep"));
+    await a.flush();
+    const exes = (name: string): boolean => /\.exe$/i.test(name);
+    const b = await Volume.open(dir);
+    const read = async (): Promise<(string | null)[][]> =>
+      (await b.readFiles("BAKER", exes)).map((f) => [f.name, text(f.data)]);
+    expect(await read()).toEqual([["BAKER.EXE", "exe"]]);
+    expect(b.isLoaded("BAKER")).toBe(false);
+    await b.load("Baker");
+    expect(await read()).toEqual([["BAKER.EXE", "exe"]]);
+    expect(await b.readFiles("NONE", exes)).toEqual([]);
+  });
+
   it("writes changes back and loads them with their times", async () => {
     const dir = new MemoryDir();
     const a = await Volume.open(dir);

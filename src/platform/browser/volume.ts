@@ -76,6 +76,35 @@ export class Volume {
     return dir !== null && (await this.find(dir, name))?.kind === "file";
   }
 
+  /**
+   * The files directly in a top-level folder whose names pass `wanted` (e.g. a game's
+   * programs), without loading the folder.
+   */
+  async readFiles(
+    folder: string,
+    wanted: (name: string) => boolean,
+  ): Promise<{ name: string; data: Uint8Array }[]> {
+    const out: { name: string; data: Uint8Array }[] = [];
+    if (this.loaded.has(nameKey(folder))) {
+      for (const entry of this.fs.list([folder]) ?? []) {
+        const data =
+          entry.kind === "file" && wanted(entry.name) ? this.fs.readFile(entry.path) : null;
+        if (data) out.push({ name: entry.name, data });
+      }
+      return out;
+    }
+    const dir = await this.findDir(this.dir, folder);
+    if (!dir) return out;
+    for await (const entry of dir.values()) {
+      if (entry.kind !== "file" || entry.name === META || !wanted(entry.name)) continue;
+      out.push({
+        name: entry.name,
+        data: new Uint8Array(await (await entry.getFile()).arrayBuffer()),
+      });
+    }
+    return out;
+  }
+
   isLoaded(folder: string): boolean {
     return this.loaded.has(nameKey(folder));
   }

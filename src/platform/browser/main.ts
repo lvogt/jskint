@@ -1,10 +1,16 @@
 // The page: the game library (import, play, saves, files) and the running game.
 import type { ProgramEnd } from "../../core/program/program.ts";
-import type { ImportEntry } from "../../core/vfs/install.ts";
 import { BrowserAudio } from "./audio.ts";
 import { download, FileBrowser } from "./file-browser.ts";
-import { directoryEntries, droppedEntries, pickedFolderEntries, zipEntries } from "./import.ts";
-import { GameBusyError, Library } from "./library.ts";
+import {
+  archiveSource,
+  directoryEntries,
+  droppedSources,
+  type ImportSource,
+  pickedFolderEntries,
+  zipEntries,
+} from "./import.ts";
+import { GameBusyError, type GameCard, Library } from "./library.ts";
 import { GameSession } from "./session.ts";
 
 declare global {
@@ -23,6 +29,8 @@ function byId(id: string): HTMLElement {
 const status = byId("status");
 const libraryEl = byId("library");
 const gamesList = byId("games") as HTMLUListElement;
+const emptyEl = byId("empty");
+const gameMenu = byId("game-menu");
 const storageInfo = byId("storage");
 const windowEl = byId("window");
 const fullscreenButton = byId("fullscreen") as HTMLButtonElement;
@@ -81,46 +89,96 @@ const button = (label: string, onClick: () => void, title = ""): HTMLButtonEleme
   return b;
 };
 
+/** A game's icon at about 96 px: small icons scaled by whole steps, crisply. */
+function tileIcon(card: GameCard): HTMLElement {
+  if (!card.icon) {
+    const letter = document.createElement("span");
+    letter.className = "tile-icon placeholder";
+    letter.textContent = (/[A-Za-z0-9]/.exec(card.title)?.[0] ?? "?").toUpperCase();
+    let hue = 0;
+    for (const ch of card.folder) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+    letter.style.background = `hsl(${hue} 40% 38%)`;
+    return letter;
+  }
+  const img = document.createElement("img");
+  img.className = "tile-icon";
+  img.src = card.icon;
+  img.alt = "";
+  if (card.iconSize > 0 && card.iconSize < 96) {
+    const size = Math.floor(96 / card.iconSize) * card.iconSize;
+    img.classList.add("pixelated");
+    img.style.width = img.style.height = `${size}px`;
+    img.style.margin = `${(96 - size) / 2}px`;
+  }
+  return img;
+}
+
+function openMenu(anchor: HTMLElement, card: GameCard): void {
+  const item = (label: string, action: () => void, className = ""): HTMLButtonElement => {
+    const b = button(label, () => {
+      gameMenu.hidePopover();
+      action();
+    });
+    b.className = className;
+    return b;
+  };
+  const title = document.createElement("p");
+  title.className = "menu-title";
+  title.textContent = card.title === card.folder ? card.title : `${card.title} (${card.folder})`;
+  gameMenu.replaceChildren(
+    title,
+    item("Play", () => void start(card)),
+    document.createElement("hr"),
+    item("Files…", () => void files.open([card.folder])),
+    item("Export saves…", () => void exportSaves(card)),
+    item("Import saves…", () => {
+      importSaves(card);
+    }),
+    document.createElement("hr"),
+    item("Delete…", () => void deleteGame(card), "danger"),
+  );
+  gameMenu.showPopover();
+  const r = anchor.getBoundingClientRect();
+  const width = gameMenu.offsetWidth;
+  const height = gameMenu.offsetHeight;
+  gameMenu.style.left = `${Math.max(8, Math.min(r.right - width, innerWidth - width - 8))}px`;
+  gameMenu.style.top = `${r.bottom + height + 8 > innerHeight ? Math.max(8, r.top - height - 4) : r.bottom + 4}px`;
+}
+
+function gameTile(card: GameCard): HTMLLIElement {
+  const li = document.createElement("li");
+  li.className = "tile";
+  const play = button("", () => void start(card), `Play ${card.title}`);
+  play.className = "tile-play";
+  const title = document.createElement("span");
+  title.className = "tile-title";
+  title.textContent = card.title;
+  play.append(tileIcon(card), title);
+  const more = button("⋯", () => {
+    openMenu(more, card);
+  });
+  more.className = "tile-menu";
+  more.setAttribute("aria-label", `More for ${card.title}`);
+  more.title = "Files, saves, delete";
+  li.append(play, more);
+  return li;
+}
+
 let rendering = Promise.resolve();
 
 function renderGames(): Promise<void> {
   rendering = rendering.then(async () => {
-    const games = await library.games();
-    gamesList.replaceChildren(
-      ...games.map((game) => {
-        const li = document.createElement("li");
-        const name = document.createElement("strong");
-        name.textContent = game;
-        const play = button("Play", () => void start(game));
-        play.className = "primary";
-        li.append(
-          name,
-          play,
-          button("Files", () => void files.open([game]), "Browse the game's files"),
-          button("Export saves", () => void exportSaves(game), "Download the saved data as a zip"),
-          button(
-            "Import saves",
-            () => {
-              importSaves(game);
-            },
-            "Replace the saved data from a zip",
-          ),
-          button("Delete", () => void deleteGame(game)),
-        );
-        return li;
-      }),
-    );
-    if (games.length === 0) {
-      const li = document.createElement("li");
-      li.textContent = "No games yet.";
-      gamesList.append(li);
-    }
+    const cards = await library.cards();
+    gamesList.replaceChildren(...cards.map(gameTile));
+    emptyEl.hidden = cards.length > 0;
     const estimate = await navigator.storage.estimate().catch(() => null);
     const used =
       estimate?.usage === undefined ? "" : `${(estimate.usage / 1048576).toFixed(0)} MB stored`;
-    storageInfo.textContent = library.persistent
-      ? used
-      : "This browser cannot store files: imported games are lost when the page closes.";
+    storageInfo.textContent = !library.persistent
+      ? "This browser cannot store files: added games are lost when the page closes."
+      : cards.length > 0
+        ? used
+        : "";
   });
   return rendering;
 }
@@ -129,25 +187,38 @@ library.onChange = () => void renderGames();
 
 byId("browse-files").addEventListener("click", () => void files.open([]));
 
-async function runImport(jobs: { name: string; entries: Promise<ImportEntry[]> }[]): Promise<void> {
-  status.textContent = "Importing…";
+// ---- adding games -------------------------------------------------------------------------
+
+const addDialog = byId("add") as HTMLDialogElement;
+const openAdd = (): void => {
+  addDialog.showModal();
+};
+byId("add-games").addEventListener("click", openAdd);
+byId("add-first").addEventListener("click", openAdd);
+
+async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]): Promise<void> {
+  if (addDialog.open) addDialog.close();
+  // the jobs are awaited in turn: a later one failing early is handled below, not unhandled
+  for (const job of jobs) job.source.catch(() => undefined);
+  status.textContent = "Adding…";
   for (const job of jobs) {
     try {
-      const report = await library.import(await job.entries, job.name);
+      const source = await job.source;
+      const report = await library.import(source.entries, job.name, source.games);
       if (!report) showMessage(`No game (MAIN.KE) found in ${job.name}.`);
       else {
         for (const f of report.failed) console.warn(`Import: ${f.path}: ${f.error}`);
         if (report.failed.length > 0) {
           showMessage(
-            `${report.failed.length} files of ${job.name} could not be imported (see the console).`,
+            `${report.failed.length} files of ${job.name} could not be added (see the console).`,
           );
         }
       }
     } catch (e) {
       showMessage(
         e instanceof GameBusyError
-          ? `${e.game} is running in another tab. Quit it there to import it again.`
-          : `Import of ${job.name} failed: ${errorText(e)}`,
+          ? `${e.game} is running in another tab. Quit it there to add it again.`
+          : `${job.name} could not be added: ${errorText(e)}`,
       );
     }
   }
@@ -160,7 +231,7 @@ pickFolder.addEventListener("change", () => {
   const picked = Array.from(pickFolder.files ?? []);
   pickFolder.value = "";
   const name = picked[0]?.webkitRelativePath.split("/")[0] ?? "GAME";
-  void runImport([{ name, entries: Promise.resolve(pickedFolderEntries(picked)) }]);
+  void runImport([{ name, source: Promise.resolve({ entries: pickedFolderEntries(picked) }) }]);
 });
 
 // Chromium: a real folder dialog (the file input asks to "upload" every file)
@@ -169,47 +240,51 @@ if (showDirectoryPicker) {
   byId("pick-folder-label").addEventListener("click", (e) => {
     e.preventDefault();
     showDirectoryPicker({ mode: "read" }).then(
-      (dir) => void runImport([{ name: dir.name, entries: directoryEntries(dir) }]),
+      (dir) =>
+        void runImport([
+          { name: dir.name, source: directoryEntries(dir).then((entries) => ({ entries })) },
+        ]),
       () => undefined, // cancelled
     );
   });
 }
 
-const pickZip = byId("pick-zip") as HTMLInputElement;
-pickZip.addEventListener("change", () => {
-  const picked = Array.from(pickZip.files ?? []);
-  pickZip.value = "";
+const pickArchive = byId("pick-archive") as HTMLInputElement;
+pickArchive.addEventListener("change", () => {
+  const picked = Array.from(pickArchive.files ?? []);
+  pickArchive.value = "";
   void runImport(
     picked.map((f) => ({
       name: f.name,
-      entries: f.arrayBuffer().then((b) => zipEntries(new Uint8Array(b))),
+      source: f.arrayBuffer().then((b) => archiveSource(f.name, new Uint8Array(b))),
     })),
   );
 });
 
-drop.addEventListener("dragover", (e) => {
-  e.preventDefault();
-  drop.classList.add("over");
-});
-drop.addEventListener("dragleave", () => {
-  drop.classList.remove("over");
-});
-drop.addEventListener("drop", (e) => {
-  e.preventDefault();
-  drop.classList.remove("over");
-  if (!e.dataTransfer) return;
-  const names = Array.from(e.dataTransfer.items, (i) => i.getAsFile()?.name ?? "GAME");
-  const jobs = droppedEntries(e.dataTransfer).map((entries, i) => ({
-    name: names[i] ?? "GAME",
-    entries,
-  }));
-  void runImport(jobs);
-});
+// drop onto the dialog's drop zone, or anywhere on the library
+for (const target of [drop, libraryEl]) {
+  target.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    drop.classList.add("over");
+  });
+  target.addEventListener("dragleave", () => {
+    drop.classList.remove("over");
+  });
+  target.addEventListener("drop", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    drop.classList.remove("over");
+    if (e.dataTransfer) void runImport(droppedSources(e.dataTransfer));
+  });
+}
 
-async function exportSaves(game: string): Promise<void> {
+// ---- saves and deleting -------------------------------------------------------------------
+
+async function exportSaves(card: GameCard): Promise<void> {
+  const game = card.folder;
   const zip = await library.exportSaves(game);
   if (!zip) {
-    showMessage(`${game} has no saved data yet.`);
+    showMessage(`${card.title} has no saved data yet.`);
     return;
   }
   const d = new Date();
@@ -218,45 +293,54 @@ async function exportSaves(game: string): Promise<void> {
 }
 
 const pickSaves = byId("pick-saves") as HTMLInputElement;
-let savesFor = "";
+let savesFor: GameCard | null = null;
 
-function importSaves(game: string): void {
-  savesFor = game;
+function importSaves(card: GameCard): void {
+  savesFor = card;
   pickSaves.click();
 }
 
 pickSaves.addEventListener("change", () => {
   const file = pickSaves.files?.[0];
   pickSaves.value = "";
-  const game = savesFor;
-  if (!file) return;
-  if (!confirm(`Replace the saved data of ${game} with ${file.name}?`)) return;
+  const card = savesFor;
+  if (!file || !card) return;
+  if (!confirm(`Replace the saved data of ${card.title} with ${file.name}?`)) return;
   void (async () => {
     try {
       const n = await library.importSaves(
-        game,
+        card.folder,
         zipEntries(new Uint8Array(await file.arrayBuffer())),
       );
-      showMessage(`${n} files restored for ${game}.`);
+      showMessage(`${n} files restored for ${card.title}.`);
     } catch (e) {
       showMessage(
         e instanceof GameBusyError
-          ? `${game} is running in another tab. Quit it there first.`
+          ? `${card.title} is running in another tab. Quit it there first.`
           : `Restoring the saves failed: ${errorText(e)}`,
       );
     }
   })();
 });
 
-async function deleteGame(game: string): Promise<void> {
-  if (!confirm(`Delete ${game}?`)) return;
-  const saves = confirm(`Also delete the saved data of ${game}? (Cancel keeps it.)`);
+const deleteDialog = byId("delete") as HTMLDialogElement;
+const deleteSaves = byId("delete-saves") as HTMLInputElement;
+
+async function deleteGame(card: GameCard): Promise<void> {
+  byId("delete-text").textContent = `Delete ${card.title}?`;
+  deleteSaves.checked = false;
+  deleteDialog.returnValue = "";
+  deleteDialog.showModal();
+  await new Promise((resolve) => {
+    deleteDialog.addEventListener("close", resolve, { once: true });
+  });
+  if (deleteDialog.returnValue !== "delete") return;
   try {
-    await library.deleteGame(game, saves);
+    await library.deleteGame(card.folder, deleteSaves.checked);
   } catch (e) {
     showMessage(
       e instanceof GameBusyError
-        ? `${game} is running in another tab.`
+        ? `${card.title} is running in another tab.`
         : `Delete failed: ${errorText(e)}`,
     );
   }
@@ -287,21 +371,22 @@ function ended(end: ProgramEnd): void {
   void renderGames();
 }
 
-async function start(game: string): Promise<void> {
+async function start(card: GameCard): Promise<void> {
+  const game = card.folder;
   if (session) return;
   audio.unlock(); // inside the click: browsers only start audio from a user gesture
-  status.textContent = `${game}: loading…`;
+  status.textContent = `${card.title}: loading…`;
   let lock: { release: () => void } | null;
   try {
     lock = await library.openGame(game);
   } catch (e) {
     status.textContent = "";
-    showMessage(`${game} could not be loaded: ${errorText(e)}`);
+    showMessage(`${card.title} could not be loaded: ${errorText(e)}`);
     return;
   }
   if (!lock) {
     status.textContent = "";
-    showMessage(`${game} is already running in another tab.`);
+    showMessage(`${card.title} is already running in another tab.`);
     return;
   }
   releaseGame = lock.release;
@@ -320,11 +405,12 @@ async function start(game: string): Promise<void> {
       console.warn(m);
     },
     onProgress: (done, total) => {
-      status.textContent = `${game}: loading images ${done}/${total}`;
+      status.textContent = `${card.title}: loading images ${done}/${total}`;
     },
+    onTitle: (title) => void library.learnTitle(game, title),
   });
   await session.run();
-  status.textContent = game;
+  status.textContent = card.title;
 }
 
 fullscreenButton.addEventListener("click", () => {

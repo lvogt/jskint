@@ -42,6 +42,8 @@ export interface SessionOptions {
   warn?: (message: string) => void;
   /** JPEG decoding progress before the start. */
   onProgress?: (done: number, total: number) => void;
+  /** The program set its window title. */
+  onTitle?: (title: string) => void;
 }
 
 /** The pre-decoded JPEGs; asking for one that was not decoded is worth a warning. */
@@ -287,6 +289,7 @@ export class GameSession implements Platform {
 
   setTitle(title: string): void {
     document.title = title;
+    this.options.onTitle?.(title);
   }
 
   captureMouse(capture: boolean): void {
