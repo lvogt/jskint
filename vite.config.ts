@@ -1,23 +1,41 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
- * Fills in the service worker's precache list and version (src/sw/sw.ts): every file of
- * the build and of public/, and a hash of them all, so each build gets a new worker.
+ * JSKINT_PWA (environment or .env files): "false" builds without PWA support (no manifest,
+ * no offline cache, no update banner). Default: with.
  */
-function serviceWorker(): Plugin {
+function pwaEnabled(value: string | undefined): boolean {
+  const v = (value ?? "").trim().toLowerCase();
+  if (["", "true", "1", "on", "yes"].includes(v)) return true;
+  if (["false", "0", "off", "no"].includes(v)) return false;
+  throw new Error(`JSKINT_PWA must be true or false, not "${value ?? ""}"`);
+}
+
+/**
+ * With PWA support: fills in the service worker's precache list and version (src/sw/sw.ts):
+ * every file of the build and of public/, and a hash of them all, so each build gets a new
+ * worker. Without: the page links no manifest and sw.js is src/sw/remove.ts, which takes
+ * down the worker of an earlier PWA build.
+ */
+function serviceWorker(pwa: boolean): Plugin {
   return {
     name: "jskint-service-worker",
     apply: "build",
     enforce: "post",
+    transformIndexHtml(html) {
+      return pwa ? html : html.replace(/\s*<link rel="manifest"[^>]*>/, "");
+    },
     generateBundle(_, bundle) {
       const worker = bundle["sw.js"];
       if (worker?.type !== "chunk") {
         this.error("sw.js is missing from the build");
       }
+      if (!pwa) return;
       const hash = createHash("sha256");
       const files = ["./"]; // index.html, as served
       for (const [name, file] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) {
@@ -33,25 +51,32 @@ function serviceWorker(): Plugin {
         .replaceAll("__PRECACHE__", JSON.stringify(files))
         .replaceAll("__VERSION__", JSON.stringify(hash.digest("hex").slice(0, 16)));
     },
+    writeBundle(options) {
+      if (!pwa) rmSync(join(options.dir ?? "dist", "manifest.webmanifest"), { force: true });
+    },
   };
 }
 
-export default defineConfig({
-  // relative asset paths: the build works from any folder of a static web server
-  base: "./",
-  plugins: [serviceWorker()],
-  build: {
-    rolldownOptions: {
-      input: { index: "index.html", sw: "src/sw/sw.ts" },
-      output: {
-        // the worker at the top: its scope is the folder it is served from
-        entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
+export default defineConfig(({ mode }) => {
+  const pwa = pwaEnabled(loadEnv(mode, process.cwd(), "JSKINT_")["JSKINT_PWA"]);
+  return {
+    // relative asset paths: the build works from any folder of a static web server
+    base: "./",
+    define: { __JSKINT_PWA__: JSON.stringify(pwa) },
+    plugins: [serviceWorker(pwa)],
+    build: {
+      rolldownOptions: {
+        input: { index: "index.html", sw: pwa ? "src/sw/sw.ts" : "src/sw/remove.ts" },
+        output: {
+          // the worker at the top: its scope is the folder it is served from
+          entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
+        },
       },
     },
-  },
-  test: {
-    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
-    // Differential fuzz tests run thousands of cases per test (see FUZZ_RUNS).
-    testTimeout: 300_000,
-  },
+    test: {
+      include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+      // Differential fuzz tests run thousands of cases per test (see FUZZ_RUNS).
+      testTimeout: 300_000,
+    },
+  };
 });

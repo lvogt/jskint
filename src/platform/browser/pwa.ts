@@ -1,10 +1,13 @@
+/** False in builds without PWA support (JSKINT_PWA=false, see vite.config.ts). */
+declare const __JSKINT_PWA__: boolean;
+
 /**
- * The service worker (src/sw/sw.ts, built pages only): offline use and installing as an
- * app. When a new version has been downloaded, `onUpdate` shows it; `applyUpdate` then
- * switches to it and reloads the page.
+ * The service worker (src/sw/sw.ts, built pages with PWA support only): offline use and
+ * installing as an app. When a new version has been downloaded, `onUpdate` shows it;
+ * `applyUpdate` then switches to it and reloads the page.
  */
 export function registerServiceWorker(onUpdate: (applyUpdate: () => void) => void): void {
-  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  if (!__JSKINT_PWA__ || !import.meta.env.PROD || !("serviceWorker" in navigator)) return;
   const sw = navigator.serviceWorker;
   let reloading = false;
   sw.addEventListener("controllerchange", () => {
@@ -12,6 +15,10 @@ export function registerServiceWorker(onUpdate: (applyUpdate: () => void) => voi
   });
   const offer = (waiting: ServiceWorker): void => {
     onUpdate(() => {
+      if (waiting.state !== "installed") {
+        location.reload(); // it took over by itself (a build without PWA support)
+        return;
+      }
       reloading = true;
       waiting.postMessage("skip-waiting");
     });

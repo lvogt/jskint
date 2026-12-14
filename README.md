@@ -22,6 +22,13 @@ is a PWA: over HTTPS (or on localhost) its service worker (`src/sw/`) keeps the 
 offline use and browsers offer to install it as an app. A new build shows a "new version"
 banner; reloading switches to it. The dev server registers no service worker.
 
+`JSKINT_PWA=false pnpm build` (or `JSKINT_PWA=false` in `.env.production.local`) builds
+without PWA support, e.g. for a local copy served by `python -m http.server`: no manifest,
+no offline cache, no update banner. Its `sw.js` (`src/sw/remove.ts`) is never registered by
+the page; it is there for browsers that still run the worker of an earlier PWA build at
+the same address, which would otherwise keep serving that old build: it removes itself and
+the old caches.
+
 ## Layout
 
 - `src/core/` – platform-free interpreter (CPU, memory, .KE loader, …). Type-checked
@@ -30,7 +37,8 @@ banner; reloading switches to it. The dev server registers no service worker.
   zip, import (see its README).
 - `src/core/gfx/` – software framebuffer and the KINT graphics functions (see its README).
 - `src/platform/browser/` – canvas, input, audio, main loop, library page.
-- `src/sw/` – the service worker (offline use; the build fills in its file list).
+- `src/sw/` – the service worker (offline use; the build fills in its file list) and its
+  replacement for builds without PWA support.
 - `reference/` – harnesses for building the original C CPU and graphics functions as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
