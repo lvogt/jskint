@@ -37,9 +37,9 @@
         <div id="empty" hidden>
           <p class="empty-title">No games yet</p>
           <p>
-            Add Kaser's Windows installers – the free trials from
-            <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> or the
-            ones you bought – or the folders of installed games.
+            Add the games you downloaded from
+            <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> – free
+            trials or bought ones, for Windows or Mac – or the folders of installed games.
           </p>
           <button id="add-first" type="button" class="primary">Add games…</button>
         </div>
@@ -57,15 +57,17 @@
         <form method="dialog"><button aria-label="Close">✕</button></form>
       </header>
       <div id="drop">
-        <p class="drop-title">Drop installers or game folders here</p>
+        <p class="drop-title">Drop downloads or game folders here</p>
         <p>
-          Kaser's Windows installers (<code>.exe</code>): the free trials from
-          <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a> or the ones
-          you bought. Or the folder of an installed game, or the EKS folder with all of them.
+          The games from
+          <a href="https://www.kaser.com/" target="_blank" rel="noopener">kaser.com</a>, free trials
+          or bought ones: Windows installers (<code>.exe</code>) or Mac downloads
+          (<code>.zip</code>, or the app itself). Or the folder of an installed game, or the EKS
+          folder with all of them.
         </p>
         <p class="drop-buttons">
           <label class="button primary"
-            >Choose installers…
+            >Choose downloads…
             <input id="pick-archive" type="file" accept=".exe,.zip" multiple hidden
           /></label>
           <label id="pick-folder-label" class="button"
@@ -74,7 +76,8 @@
         </p>
       </div>
       <p class="note">
-        Games made for KINT 6 (e.g. Sherlock 7, from the newest installers) do not run yet.
+        Games made for KINT 6 (Sherlock 7, Crocotile, Descartes Enigma and Rainbow, Lair of
+        Moriarty, Occam's Quilt) do not run yet.
       </p>
     </dialog>
     <dialog id="delete">

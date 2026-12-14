@@ -1,10 +1,9 @@
 import { exeIcon, type IconImage } from "../../core/pe-icon.ts";
 import { type ImportEntry, importInstall, type ImportReport } from "../../core/vfs/install.ts";
-import type { InstalledGame } from "../../core/vfs/kaser-installer.ts";
 import { nameKey } from "../../core/vfs/path.ts";
 import { writeZip, type ZipInput } from "../../core/vfs/zip.ts";
 import { type DirHandle, isNotFound, MemoryDir } from "./dir-handle.ts";
-import { importPlan } from "./import.ts";
+import { importPlan, type SourceGame } from "./import.ts";
 import { Volume } from "./volume.ts";
 
 /** The folders next to the game folders that every game uses (main.c BuildPath). */
@@ -209,13 +208,13 @@ export class Library {
   }
 
   /**
-   * Imports games (merging, newer files win) and stores them. `games` are what an installer
-   * says about them (titles, programs).
+   * Imports games (merging, newer files win) and stores them. `games` are what the source
+   * says about them (titles, programs, icons).
    */
   async import(
     entries: readonly ImportEntry[],
     name: string,
-    games: readonly InstalledGame[] = [],
+    games: readonly SourceGame[] = [],
   ): Promise<ImportReport | null> {
     const plan = importPlan(entries, name);
     if (!plan) return null;
@@ -231,12 +230,15 @@ export class Library {
     await this.changeCards((cards) => {
       for (const folder of report.games) {
         const card = (cards[nameKey(folder)] ??= {});
-        delete card.icon; // its program may have changed
+        delete card.icon; // its program may have changed: looked for again
         const game = games.find((g) => nameKey(g.folder) === nameKey(folder));
-        if (game) {
-          card.title = game.title;
-          if (game.exe === undefined) delete card.exe;
-          else card.exe = game.exe;
+        if (!game) continue;
+        card.title = game.title;
+        if (game.exe === undefined) delete card.exe;
+        else card.exe = game.exe;
+        if (game.icon !== undefined) {
+          card.icon = game.icon && iconUrl(game.icon);
+          card.iconSize = game.icon?.width ?? 0;
         }
       }
       return Promise.resolve(report.games.length > 0);

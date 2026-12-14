@@ -1,20 +1,30 @@
+import type { IconImage } from "../../core/pe-icon.ts";
 import { findEksRoot, type ImportEntry, zipImportEntries } from "../../core/vfs/install.ts";
-import {
-  type InstalledGame,
-  installerContents,
-  isKaserInstaller,
-} from "../../core/vfs/kaser-installer.ts";
+import { installerContents, isKaserInstaller } from "../../core/vfs/kaser-installer.ts";
+import { macAppContents, macAppName } from "../../core/vfs/mac-app.ts";
 import { nameKey } from "../../core/vfs/path.ts";
 import { ZipArchive, ZipError } from "../../core/vfs/zip.ts";
+
+/** A game as its source describes it. */
+export interface SourceGame {
+  readonly folder: string;
+  readonly title: string;
+  /** The program an installer's shortcut starts (its icon is the game's). */
+  readonly exe?: string;
+  /** The icon a Mac app comes with. */
+  readonly icon?: IconImage | null;
+}
 
 /** What an import reads: the files, and the games where the source describes them. */
 export interface ImportSource {
   entries: ImportEntry[];
-  /** The games an installer installs (titles, programs). */
-  games?: InstalledGame[];
+  games?: SourceGame[];
 }
 
-/** A file the user chose or dropped: a Kaser installer (.exe) or a zip of games. */
+/**
+ * A file the user chose or dropped: one of Kaser's Windows installers (.exe) or a zipped
+ * Mac app from kaser.com. Other zips are refused.
+ */
 export async function archiveSource(name: string, bytes: Uint8Array): Promise<ImportSource> {
   let zip: ZipArchive;
   try {
@@ -24,13 +34,25 @@ export async function archiveSource(name: string, bytes: Uint8Array): Promise<Im
     // e.g. the 7-Zip installers of KINT 6 games
     throw new Error(
       `${name} is not an installer JSKINT can read (only Kaser's WinZip-based ones)`,
-      {
-        cause: e,
-      },
+      { cause: e },
     );
   }
-  if (!isKaserInstaller(zip)) return { entries: zipImportEntries(zip) };
-  return installerContents(zip);
+  if (isKaserInstaller(zip)) return installerContents(zip);
+  const entries = zipImportEntries(zip);
+  if (macAppName(entries) !== null) return macSource(entries);
+  throw new Error(
+    `${name} is neither one of Kaser's Windows installers nor a Mac app from kaser.com`,
+  );
+}
+
+/** A folder the user chose or dropped: a Mac app, or installed games (a game or EKS folder). */
+export async function folderSource(entries: ImportEntry[]): Promise<ImportSource> {
+  return macAppName(entries) !== null ? macSource(entries) : { entries };
+}
+
+async function macSource(entries: readonly ImportEntry[]): Promise<ImportSource> {
+  const { game, entries: installed } = await macAppContents(entries);
+  return { entries: installed, games: [game] };
 }
 
 /** Whether a file name is one `archiveSource` reads. */
@@ -96,7 +118,7 @@ export function droppedSources(
       });
     } else {
       const out: ImportEntry[] = [];
-      jobs.push({ name: entry.name, source: walkEntry(entry, out).then(() => ({ entries: out })) });
+      jobs.push({ name: entry.name, source: walkEntry(entry, out).then(() => folderSource(out)) });
     }
   }
   return jobs;
@@ -134,7 +156,7 @@ export function importPlan(entries: readonly ImportEntry[], name: string): Impor
   const root = findEksRoot(entries.map((e) => e.path));
   if (root === null) return null;
   if (root === "game") {
-    const gameName = name.replace(/\.(zip|exe)$/i, "").toUpperCase();
+    const gameName = name.toUpperCase();
     return { gameName, folders: [gameName] };
   }
   const folders = new Map<string, string>();

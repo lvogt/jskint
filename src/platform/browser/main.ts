@@ -6,6 +6,7 @@ import {
   archiveSource,
   directoryEntries,
   droppedSources,
+  folderSource,
   type ImportSource,
   pickedFolderEntries,
   zipEntries,
@@ -231,7 +232,7 @@ pickFolder.addEventListener("change", () => {
   const picked = Array.from(pickFolder.files ?? []);
   pickFolder.value = "";
   const name = picked[0]?.webkitRelativePath.split("/")[0] ?? "GAME";
-  void runImport([{ name, source: Promise.resolve({ entries: pickedFolderEntries(picked) }) }]);
+  void runImport([{ name, source: folderSource(pickedFolderEntries(picked)) }]);
 });
 
 // Chromium: a real folder dialog (the file input asks to "upload" every file)
@@ -241,9 +242,7 @@ if (showDirectoryPicker) {
     e.preventDefault();
     showDirectoryPicker({ mode: "read" }).then(
       (dir) =>
-        void runImport([
-          { name: dir.name, source: directoryEntries(dir).then((entries) => ({ entries })) },
-        ]),
+        void runImport([{ name: dir.name, source: directoryEntries(dir).then(folderSource) }]),
       () => undefined, // cancelled
     );
   });
