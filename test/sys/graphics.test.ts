@@ -565,6 +565,12 @@ describe("text", () => {
     expect(() => {
       env.call(SYS_GETFONT);
     }).toThrow(HandleFault);
+    // before KINT 3.0, R38 == 0 is a height to fit into: font 0 (Watson's Map 1.00)
+    env.cpu.space.setU8(env.cpu.getRegU32(0) + KHDR_MAJOR_INTERP_REV, 2);
+    words(env, { [REG_39]: 16000, [REG_38]: 0 });
+    env.call(SYS_GETFONT);
+    expect(env.cpu.getRegU16(REG_39)).toBe(0);
+    env.cpu.space.setU8(env.cpu.getRegU32(0) + KHDR_MAJOR_INTERP_REV, 5);
     // a width table beyond the block faults before anything is written
     words(env, { [REG_39]: 0, [REG_38]: 0 });
     dwords(env, { [REG_13]: 0xe01 });

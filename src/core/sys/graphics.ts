@@ -500,8 +500,11 @@ export const graphicsSysFuncs: SysGroup = ({ cpu, gfx, files, jpeg, host }) => {
     [SYS_GETFONT]: (ke) => {
       const fonts = fontsOf();
       let w: number;
-      if (cpu.getRegU16(REG_38) === 0) {
-        w = cpu.getRegU16(REG_39); // info for font number R39
+      if (cpu.getRegU16(REG_38) === 0 && rev(ke) >= 3) {
+        // info for font number R39: added in KINT 3.0. KINT 5.0 does not check the revision
+        // and reads past its font table for older games (Watson's Map 1.00 asks to fit into
+        // 16000 x 0 pixels: font 0).
+        w = cpu.getRegU16(REG_39);
       } else {
         w =
           fitFont(
