@@ -141,4 +141,54 @@ describe("Volume", () => {
     await b.flush();
     expect(flushed).not.toHaveBeenCalled();
   });
+
+  it("keeps changes a failed flush could not write, and writes them next time", async () => {
+    const dir = new MemoryDir();
+    const a = await Volume.open(dir);
+    const full = vi
+      .spyOn(dir, "getFileHandle")
+      .mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+    a.fs.writeFile("save.dat", bytes("1"));
+    await expect(a.flush()).rejects.toThrow("full");
+    full.mockRestore();
+    await a.flush();
+    const b = await Volume.open(dir);
+    expect(text(b.fs.readFile("save.dat"))).toBe("1");
+  });
+
+  it("reports failed writes of its own once, until a flush succeeds", async () => {
+    const dir = new MemoryDir();
+    const a = await Volume.open(dir, { delayMs: 1 });
+    const onError = vi.fn();
+    a.onError = onError;
+    const full = vi
+      .spyOn(dir, "getFileHandle")
+      .mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    a.fs.writeFile("one.dat", bytes("1"));
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+    a.fs.writeFile("two.dat", bytes("2"));
+    await expect(a.flush()).rejects.toThrow("full");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onError).toHaveBeenCalledTimes(1);
+    full.mockRestore();
+    await a.flush();
+    expect(await tree(dir)).toEqual([".jskint-meta.json", "one.dat", "two.dat"]);
+  });
+
+  it("swaps a reloaded folder in one step", async () => {
+    const dir = new MemoryDir();
+    const a = await Volume.open(dir);
+    const b = await Volume.open(dir);
+    a.fs.writeFile("MUSIC/A.MID", bytes("old"));
+    await a.flush();
+    await b.load("MUSIC");
+    a.fs.writeFile("MUSIC/A.MID", bytes("new"));
+    await a.flush();
+    const reloading = b.reload("MUSIC");
+    expect(text(b.fs.readFile("MUSIC/A.MID"))).toBe("old"); // still there meanwhile
+    await reloading;
+    expect(text(b.fs.readFile("MUSIC/A.MID"))).toBe("new");
+  });
 });

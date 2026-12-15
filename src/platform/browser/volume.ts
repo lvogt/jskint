@@ -23,7 +23,10 @@ export class Volume {
   readonly fs: MemFS;
   /** After each flush, with the top-level folders it wrote (as stored). */
   onFlushed: (folders: string[]) => void = () => undefined;
-  /** A write to the directory failed (the change stays in memory only). */
+  /**
+   * A write started by the volume itself (shortly after a change) failed: the changes stay
+   * in memory and are written with the next flush. Called once until a flush succeeds.
+   */
   onError: (error: unknown) => void = (e) => {
     console.error(e);
   };
@@ -38,6 +41,8 @@ export class Volume {
   private quiet = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private chain: Promise<void> = Promise.resolve();
+  /** The last flush failed (onError was called). */
+  private failing = false;
 
   private constructor(dir: DirHandle, delayMs: number) {
     this.dir = dir;
@@ -113,67 +118,93 @@ export class Volume {
   async load(folder: string): Promise<void> {
     const key = nameKey(folder);
     if (this.loaded.has(key)) return;
-    const files: { path: string; data: Uint8Array; mtime: number }[] = [];
-    const dirs: string[] = [];
-    let meta: Record<string, number> = {};
-    const top = folder === ROOT ? this.dir : await this.findDir(this.dir, folder);
-    if (top) {
-      meta = await readMeta(top);
-      await this.read(top, folder === ROOT ? [] : [top.name], folder === ROOT, files, dirs);
-    }
+    const stored = await this.readStored(folder);
     if (this.loaded.has(key)) return; // loaded meanwhile
     this.silently(() => {
-      for (const d of dirs) this.fs.mkdir(d, { recursive: true });
-      for (const f of files) this.fs.writeFile(f.path, f.data, { mtime: meta[f.path] ?? f.mtime });
+      this.put(stored);
     });
     this.loaded.add(key);
   }
 
   /**
-   * Replaces a loaded top-level folder with its stored state (another tab changed it).
-   * Unflushed changes to it are lost.
+   * Replaces a loaded top-level folder with its stored state (another tab changed it), in
+   * one step: a running game never sees it missing. Unflushed changes to it are lost.
    */
   async reload(folder: string): Promise<void> {
     const key = nameKey(folder);
     if (!this.loaded.has(key)) return;
-    this.loaded.delete(key);
+    const stored = await this.readStored(folder);
+    if (!this.loaded.has(key)) return;
     this.silently(() => {
-      for (const path of [...this.dirty]) if (topOf(path) === key) this.dirty.delete(path);
-      if (folder === ROOT) this.dirty.clear(); // rare (another tab changed root files)
+      for (const path of [...this.dirty]) {
+        if (folder === ROOT ? !path.includes("/") : topOf(path) === key) this.dirty.delete(path);
+      }
       if (folder === ROOT) {
         for (const entry of this.fs.list() ?? [])
           if (entry.kind === "file") this.fs.remove(entry.path);
       } else this.fs.remove([folder], { recursive: true });
+      this.put(stored);
     });
-    await this.load(folder);
+  }
+
+  /** What is stored of a top-level folder (ROOT: the root's files). */
+  private async readStored(folder: string): Promise<Stored> {
+    const stored: Stored = { files: [], dirs: [], meta: {} };
+    const top = folder === ROOT ? this.dir : await this.findDir(this.dir, folder);
+    if (top) {
+      stored.meta = await readMeta(top);
+      await this.read(
+        top,
+        folder === ROOT ? [] : [top.name],
+        folder === ROOT,
+        stored.files,
+        stored.dirs,
+      );
+    }
+    return stored;
+  }
+
+  private put({ files, dirs, meta }: Stored): void {
+    for (const d of dirs) this.fs.mkdir(d, { recursive: true });
+    for (const f of files) this.fs.writeFile(f.path, f.data, { mtime: meta[f.path] ?? f.mtime });
   }
 
   /** Deletes a top-level folder, loaded or not. */
   async removeFolder(folder: string): Promise<void> {
     await this.flush();
-    this.silently(() => this.fs.remove([folder], { recursive: true }));
-    this.loaded.delete(nameKey(folder));
     const dir = await this.findDir(this.dir, folder);
     if (dir) await this.dir.removeEntry(dir.name, { recursive: true });
+    this.silently(() => this.fs.remove([folder], { recursive: true }));
+    this.loaded.delete(nameKey(folder));
     this.onFlushed([folder]);
   }
 
-  /** Writes all changes so far to the directory. */
+  /**
+   * Writes all changes so far to the directory. Rejects if that fails (quota exceeded, …);
+   * the changes not written then stay pending for the next flush.
+   */
   flush(): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
     const run = this.chain.then(() => this.write());
-    this.chain = run.catch((e: unknown) => {
-      this.onError(e);
-    });
-    return this.chain;
+    this.chain = run.then(
+      () => {
+        this.failing = false;
+      },
+      () => undefined,
+    );
+    return run;
   }
 
   private schedule(): void {
     if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.flush();
+      this.flush().catch((e: unknown) => {
+        if (this.failing) return;
+        this.failing = true;
+        this.onError(e);
+      });
     }, this.delayMs);
   }
 
@@ -194,20 +225,26 @@ export class Volume {
     const metas = new Set<string>();
     /** Top-level folders (or root files) to report as changed. */
     const touched = new Set<string>();
-    for (const path of paths) {
-      const st = this.fs.stat(path);
-      // gone, or now stored with another case: the old name goes
-      if (st?.path !== path) await this.removePath(path);
-      if (st?.kind === "file") {
-        await this.writeFile(st.path, this.fs.readFile(st.path) ?? new Uint8Array(0));
-      } else if (st) await this.dirOf(st.path.split("/"), true);
-      const segments = (st?.path ?? path).split("/");
-      const top = segments[0] ?? ROOT;
-      touched.add(top);
-      if (segments.length > 1 || st?.kind === "dir") metas.add(top);
-      else if (st?.kind === "file" || !st) metas.add(ROOT);
+    try {
+      for (const path of paths) {
+        const st = this.fs.stat(path);
+        // gone, or now stored with another case: the old name goes
+        if (st?.path !== path) await this.removePath(path);
+        if (st?.kind === "file") {
+          await this.writeFile(st.path, this.fs.readFile(st.path) ?? new Uint8Array(0));
+        } else if (st) await this.dirOf(st.path.split("/"), true);
+        const segments = (st?.path ?? path).split("/");
+        const top = segments[0] ?? ROOT;
+        touched.add(top);
+        if (segments.length > 1 || st?.kind === "dir") metas.add(top);
+        else if (st?.kind === "file" || !st) metas.add(ROOT);
+      }
+      for (const folder of metas) await this.writeMeta(folder);
+    } catch (e) {
+      // written again next time (writing is idempotent), with the metadata
+      for (const path of paths) this.dirty.add(path);
+      throw e;
     }
-    for (const folder of metas) await this.writeMeta(folder);
     this.onFlushed([...touched]);
   }
 
@@ -293,6 +330,12 @@ export class Volume {
 }
 
 /** nameKey of a volume path's first segment (its top-level folder, or a root entry). */
+interface Stored {
+  files: { path: string; data: Uint8Array; mtime: number }[];
+  dirs: string[];
+  meta: Record<string, number>;
+}
+
 function topOf(path: string): string {
   return nameKey(path.split("/")[0] ?? "");
 }
