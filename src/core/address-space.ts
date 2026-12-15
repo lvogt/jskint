@@ -25,6 +25,17 @@ interface Region {
   readonly size: number;
 }
 
+/**
+ * Reads this close before or after a mapped block give 0 instead of a fault (writes still
+ * fault). In C a block is a heap allocation: the bytes around it are the heap's own (a block
+ * header before it, the rest of the page or the next block after it), readable garbage that
+ * a game may read by mistake and ignore. The sizes are assumptions: a Windows heap header
+ * is 8 bytes, a large (VirtualAlloc'd) block's 32; after a block, the rest of a 4 KiB page.
+ * Sherlock 5.0 (KINT 1) reads a dword at its code base - 1 when a puzzle starts.
+ */
+export const READ_SLACK_BEFORE = 32;
+export const READ_SLACK_AFTER = 4096;
+
 const NO_BYTES = new Uint8Array(0);
 
 /** Placeholder for "no recently used region": no address is inside it. */
@@ -46,6 +57,13 @@ const NO_REGION: Region = {
  * same memory block again) and only then look up the slot table.
  */
 export class AddressSpace {
+  /**
+   * Called for each read served from the slack around a block (READ_SLACK_*), before it
+   * returns 0s: e.g. for a warning, or to throw where reads must stay strict (tests that
+   * compare with the original, which reads foreign memory there).
+   */
+  onSlackRead: ((address: number) => void) | undefined;
+
   private readonly slots: (Region | undefined)[] = new Array<Region | undefined>(SLOT_COUNT);
   // The most recently used region, unpacked for the access fast path: an access of n bytes at
   // offset o = a - lastBase is inside it iff (o >>> 0) <= lastSize - n.
@@ -54,6 +72,10 @@ export class AddressSpace {
   private lastSize = 0;
   private lastView: DataView = NO_REGION.view;
   private lastBytes: Uint8Array = NO_REGION.bytes;
+  /** Offset of the value in the view `read` returned. */
+  private readOffset = 0;
+  /** The bytes of a read assembled around a block's edge. */
+  private readonly scratch = new DataView(new ArrayBuffer(8));
 
   /** Maps `mem` at `base` (64 KiB-aligned) or at the lowest free base above 0. Returns the base. */
   map(mem: KMemory, base?: number): number {
@@ -174,25 +196,25 @@ export class AddressSpace {
     const o = (address >>> 0) - this.lastBase;
     return o >>> 0 < this.lastSize
       ? this.lastView.getUint8(o)
-      : this.region(address, 1).getUint8(this.offset(address));
+      : this.read(address, 1).getUint8(this.readOffset);
   }
 
   getU16(address: number): number {
     const o = (address >>> 0) - this.lastBase;
     return o >>> 0 <= this.lastSize - 2
       ? this.lastView.getUint16(o, true)
-      : this.region(address, 2).getUint16(this.offset(address), true);
+      : this.read(address, 2).getUint16(this.readOffset, true);
   }
 
   getU32(address: number): number {
     const o = (address >>> 0) - this.lastBase;
     return o >>> 0 <= this.lastSize - 4
       ? this.lastView.getUint32(o, true)
-      : this.region(address, 4).getUint32(this.offset(address), true);
+      : this.read(address, 4).getUint32(this.readOffset, true);
   }
 
   getU64(address: number): bigint {
-    return this.region(address, 8).getBigUint64(this.offset(address), true);
+    return this.read(address, 8).getBigUint64(this.readOffset, true);
   }
 
   /** Reads a double (the caller handles NaN bit patterns: see f64 helpers). */
@@ -200,7 +222,7 @@ export class AddressSpace {
     const o = (address >>> 0) - this.lastBase;
     return o >>> 0 <= this.lastSize - 8
       ? this.lastView.getFloat64(o, true)
-      : this.region(address, 8).getFloat64(this.offset(address), true);
+      : this.read(address, 8).getFloat64(this.readOffset, true);
   }
 
   setU8(address: number, value: number): void {
@@ -239,6 +261,46 @@ export class AddressSpace {
     if (!region || a - region.base + size > region.size) throw new MemoryFault(a);
     this.setLast(region);
     return region.view;
+  }
+
+  /**
+   * Slow path of the reads: the view holding `size` bytes at `address`, the value at
+   * `readOffset`. A read inside a block makes it the recent one; one that reaches into the
+   * slack around a block (READ_SLACK_*) is assembled with 0 for the bytes outside it.
+   */
+  private read(address: number, size: number): DataView {
+    const a = address >>> 0;
+    const region = this.slots[a >>> SLOT_BITS];
+    if (region && a - region.base + size <= region.size) {
+      this.setLast(region);
+      this.readOffset = a - region.base;
+      return region.view;
+    }
+    // the block the read belongs to: the one it starts in or after, or the one right after it
+    const home = this.near(a);
+    if (!home) throw new MemoryFault(a);
+    this.onSlackRead?.(a);
+    for (let i = 0; i < size; i++) {
+      const o = a + i - home.base; // negative: before the block (no wrap: not into address 0)
+      if (o >= home.size + READ_SLACK_AFTER) throw new MemoryFault(a);
+      this.scratch.setUint8(i, o >= 0 && o < home.size ? (home.bytes[o] ?? 0) : 0);
+    }
+    this.readOffset = 0;
+    return this.scratch;
+  }
+
+  /** The block `a` is in, or in the slack after or before (READ_SLACK_*); undefined if none. */
+  private near(a: number): Region | undefined {
+    for (const region of [
+      this.slots[a >>> SLOT_BITS],
+      this.slots[((a - READ_SLACK_AFTER) >>> 0) >>> SLOT_BITS],
+      this.slots[((a + READ_SLACK_BEFORE) >>> 0) >>> SLOT_BITS],
+    ]) {
+      if (!region) continue;
+      const o = a - region.base;
+      if (o >= -READ_SLACK_BEFORE && o < region.size + READ_SLACK_AFTER) return region;
+    }
+    return undefined;
   }
 
   /** The first address of a range starting at `address` that is not in its block. */

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { AddressSpace, latin1, MemoryFault } from "./address-space.ts";
+import {
+  AddressSpace,
+  latin1,
+  MemoryFault,
+  READ_SLACK_AFTER,
+  READ_SLACK_BEFORE,
+} from "./address-space.ts";
 import { KMemory } from "./memory.ts";
 
 const K64 = 0x10000;
@@ -41,22 +47,26 @@ describe("AddressSpace", () => {
     expect(space.getU32(base)).toBe(0x234500ff);
   });
 
-  it("faults on unmapped addresses and on accesses that leave a block", () => {
+  it("faults on unmapped addresses, on writes that leave a block and far reads", () => {
     const space = new AddressSpace();
     const base = space.map(block(10));
     expect(space.getU16(base + 8)).toBe(0x0908);
-    expect(() => space.getU16(base + 9)).toThrow(MemoryFault);
-    expect(() => space.getU32(base + 8)).toThrow(MemoryFault);
-    expect(() => space.getU64(base + 4)).toThrow(MemoryFault);
+    expect(() => {
+      space.setU16(base + 9, 0);
+    }).toThrow(MemoryFault);
     expect(() => {
       space.setF64(base + 4, 0);
     }).toThrow(MemoryFault);
-    expect(() => space.getU8(base + 10)).toThrow(MemoryFault); // rest of the slot is unmapped
-    expect(() => space.getU8(base - 1)).toThrow(MemoryFault);
+    expect(() => {
+      space.setU8(base - 1, 0);
+    }).toThrow(MemoryFault);
+    expect(() => space.getU8(base + 10 + READ_SLACK_AFTER)).toThrow(MemoryFault);
+    expect(() => space.getU8(base - READ_SLACK_BEFORE - 1)).toThrow(MemoryFault);
     expect(() => space.getU8(0)).toThrow(MemoryFault);
+    expect(() => space.getBytes(base + 8, 4)).toThrow(MemoryFault); // bulk reads stay strict
     const fault = (() => {
       try {
-        space.getU32(base + 8);
+        space.getU32(base + 8 + READ_SLACK_AFTER);
       } catch (error) {
         return error;
       }
@@ -64,7 +74,30 @@ describe("AddressSpace", () => {
     })();
     expect(fault).toBeInstanceOf(MemoryFault);
     expect(fault).toBeInstanceOf(RangeError); // differential tests discard faults by type
-    expect(fault).toMatchObject({ address: base + 8, message: "Memory fault at 0x00010008" });
+    expect(fault).toMatchObject({
+      address: base + 8 + READ_SLACK_AFTER,
+      message: "Memory fault at 0x00011008",
+    });
+  });
+
+  it("reads 0 just before and after a block, like the heap around a C block", () => {
+    const space = new AddressSpace();
+    const base = space.map(block(10));
+    expect(space.getU16(base + 9)).toBe(0x0009);
+    expect(space.getU32(base + 8)).toBe(0x0908);
+    expect(space.getU64(base + 4)).toBe(0x090807060504n);
+    expect(space.getU8(base + 10)).toBe(0);
+    expect(space.getU32(base + 9 + READ_SLACK_AFTER - 4)).toBe(0);
+    expect(space.getU32(base - 1)).toBe(0x020100_00); // Sherlock 5.0: LD0 d,=0xFFFFFFFF
+    expect(space.getU8(base - READ_SLACK_BEFORE)).toBe(0);
+    expect(space.getF64(base - 8)).toBe(0);
+    expect(space.getU8(base)).toBe(0); // the block is still read as it is
+    expect(space.getU8(base + 9)).toBe(9);
+    const seen: number[] = [];
+    space.onSlackRead = (address) => seen.push(address);
+    space.getU8(base + 9);
+    space.getU16(base + 9);
+    expect(seen).toEqual([base + 9]); // only reads that use the slack
   });
 
   it("does not let an access run from one block into the next one", () => {
@@ -74,7 +107,8 @@ describe("AddressSpace", () => {
     expect(b).toBe(a + K64);
     expect(space.getU8(a + K64 - 1)).toBe(0xff);
     expect(space.getU8(b)).toBe(0);
-    expect(() => space.getU32(a + K64 - 2)).toThrow(MemoryFault);
+    expect(space.getU8(b + 1)).toBe(1);
+    expect(space.getU32(a + K64 - 2)).toBe(0x0000fffe); // a's slack, not b's bytes
     expect(() => {
       space.setU16(a + K64 - 1, 0);
     }).toThrow(MemoryFault);
@@ -85,7 +119,8 @@ describe("AddressSpace", () => {
     const base = space.map(block(K64 + 0x100));
     expect(space.getU32(base + K64 - 2)).toBe(0x0100fffe); // straddles the slot boundary
     expect(space.getU8(base + K64 + 0xff)).toBe(0xff);
-    expect(() => space.getU8(base + K64 + 0x100)).toThrow(MemoryFault);
+    expect(space.getU8(base + K64 + 0x100)).toBe(0); // slack
+    expect(() => space.getU8(base + K64 + 0x100 + READ_SLACK_AFTER)).toThrow(MemoryFault);
   });
 
   it("wraps addresses to 32 bits", () => {
@@ -94,7 +129,8 @@ describe("AddressSpace", () => {
     expect(space.getU32(-4)).toBe(0xfffefdfc);
     expect(space.getU8(top + 0xffff)).toBe(0xff);
     expect(space.getU8(0x1_0000_0000 - 1)).toBe(0xff);
-    expect(() => space.getU16(-1)).toThrow(MemoryFault); // no wrap into address 0
+    expect(space.getU16(-1)).toBe(0x00ff); // slack: address 0 itself is not mapped
+    expect(() => space.getU8(0)).toThrow(MemoryFault);
     space.setU8(-1, 7);
     expect(space.getU8(0xffffffff)).toBe(7);
   });

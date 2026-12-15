@@ -396,7 +396,10 @@ describe("SYS_ALLOCMEM / SYS_FREEMEM", () => {
     expect(p).not.toBe(0);
     expect(env.cpu.space.bytes(p, 5000).every((b) => b === 0)).toBe(true);
     env.cpu.space.setU8(p + 4999, 7);
-    expect(() => env.cpu.space.getU8(p + 5000)).toThrow(MemoryFault);
+    expect(env.cpu.space.getU8(p + 5000)).toBe(0); // read slack, as around a C heap block
+    expect(() => {
+      env.cpu.space.setU8(p + 5000, 0);
+    }).toThrow(MemoryFault);
     env.cpu.setRegU32(REG_15, p);
     env.call(SYS_FREEMEM);
     expect(() => env.cpu.space.getU8(p)).toThrow(MemoryFault);

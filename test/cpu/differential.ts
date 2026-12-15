@@ -215,6 +215,10 @@ export class JsMachine {
     });
     this.ke.base = this.space.map(mem, layout.kodeBase);
     this.cpu.mainKE = this.ke;
+    // the reference reads its neighbouring memory there: a fault, discarded like the others
+    this.space.onSlackRead = (address) => {
+      throw new MemoryFault(address);
+    };
   }
 
   run(state: CpuState, maxSteps: number): RunResult {
