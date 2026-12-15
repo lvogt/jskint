@@ -21,7 +21,14 @@ const opensApp = (url: string): boolean => {
 };
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(__PRECACHE__.map(scoped))));
+  // past the HTTP cache: a page cached by it could name assets the new build no longer has
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(__PRECACHE__.map((path) => new Request(scoped(path), { cache: "reload" }))),
+      ),
+  );
 });
 
 self.addEventListener("activate", (event) => {

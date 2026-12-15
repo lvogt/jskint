@@ -74,7 +74,8 @@ function licenses(): Plugin {
     name: "jskint-licenses",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const source = LICENSE_FILES[(req.url ?? "").replace(/^\//, "").split("?")[0] ?? ""];
+        const path = (req.url ?? "").replace(/^\//, "").split("?")[0] ?? "";
+        const source = Object.hasOwn(LICENSE_FILES, path) ? LICENSE_FILES[path] : undefined;
         if (source === undefined) {
           next();
           return;
