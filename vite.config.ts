@@ -58,6 +58,39 @@ function serviceWorker(pwa: boolean): Plugin {
   };
 }
 
+/**
+ * The license texts the About dialog links to, as plain text under licenses/: JSKINT's license
+ * (with its Required Notice lines) and notice, and webaudio-tinysynth's Apache License 2.0,
+ * which must go with every copy of the build that bundles it.
+ */
+const LICENSE_FILES: Record<string, string> = {
+  "licenses/LICENSE.txt": "LICENSE.md",
+  "licenses/NOTICE.txt": "NOTICE.md",
+  "licenses/webaudio-tinysynth-LICENSE.txt": "node_modules/webaudio-tinysynth/LICENSE",
+};
+
+function licenses(): Plugin {
+  return {
+    name: "jskint-licenses",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const source = LICENSE_FILES[(req.url ?? "").replace(/^\//, "").split("?")[0] ?? ""];
+        if (source === undefined) {
+          next();
+          return;
+        }
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end(readFileSync(source));
+      });
+    },
+    generateBundle() {
+      for (const [fileName, source] of Object.entries(LICENSE_FILES)) {
+        this.emitFile({ type: "asset", fileName, source: readFileSync(source) });
+      }
+    },
+  };
+}
+
 /** The build's date and git commit, for the About dialog ("development" on the dev server). */
 function buildStamp(command: string): string {
   if (command !== "build") return "development";
@@ -79,7 +112,7 @@ export default defineConfig(({ command, mode }) => {
       __JSKINT_PWA__: JSON.stringify(pwa),
       __JSKINT_BUILD__: JSON.stringify(buildStamp(command)),
     },
-    plugins: [serviceWorker(pwa)],
+    plugins: [licenses(), serviceWorker(pwa)],
     build: {
       rolldownOptions: {
         input: { index: "index.html", sw: pwa ? "src/sw/sw.ts" : "src/sw/remove.ts" },

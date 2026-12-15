@@ -3,9 +3,12 @@
 A browser port of Everett Kaser's **KINT** interpreter (the virtual machine running his
 puzzle games), targeting KINT **5.0** behaviour.
 
-> **Personal use only.** KINT is © Everett Kaser and released for personal, non-commercial
-> use; resulting executables and modified distribution files may not be redistributed.
-> Keep this repository private. Do not commit KINT sources, builds of them, or game files.
+JSKINT is a work by Christian Landvogt, based on KINT by Everett Kaser. It is **not** from
+Everett Kaser nor his work, and Everett Kaser Software does not support it. It contains no
+games: players add the ones they have. Licensed Everett Kaser games are copyrighted material
+and must not be redistributed.
+
+> Do not commit KINT sources, builds of them (e.g. the reference WebAssembly), or game files.
 
 ## Setup
 
@@ -62,3 +65,12 @@ reference is built, e.g. before merging CPU, graphics or SysFunc work).
 `test/vfs/game-zips.test.ts` imports every `*.zip` in `games/` (or the folder named by
 `JSKINT_GAMES`) and loads each game's MAIN.KE through the file layer; it is skipped when
 there are none. Use archives of your own installation (e.g. a zip of the `EKS` folder).
+
+## License
+
+JSKINT is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): it may be
+used, changed and shared for any noncommercial purpose, as long as the license and its
+`Required Notice:` lines go with every copy. Large parts are translated from the KINT 5.0
+source code, which stays © Everett Kaser and may not be used commercially without his
+license; [NOTICE.md](NOTICE.md) has the details and the credits (webaudio-tinysynth, Apache
+License 2.0). JSKINT is published with Everett Kaser's permission.
