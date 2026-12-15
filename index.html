@@ -99,6 +99,13 @@
         Moriarty, Occam's Quilt) do not run yet.
       </p>
     </dialog>
+    <dialog id="launch" tabindex="-1" aria-label="Start the game">
+      <button id="launch-close" type="button" aria-label="Back to the library" title="Library">
+        ✕
+      </button>
+      <div id="launch-game"></div>
+      <p id="launch-hint">Click anywhere to play</p>
+    </dialog>
     <dialog id="delete">
       <form method="dialog">
         <p id="delete-text"></p>
@@ -136,8 +143,12 @@
         <h2>Playing</h2>
         <p>
           Click a game to play it. <b>Full screen</b> fills the screen, <b>Quit</b> closes the game
-          as closing its window would. A game runs in one tab at a time. Everything else is in a
-          game's menu (<b>⋯</b>).
+          as closing its window would, and so does the browser's Back button. A game runs in one tab
+          at a time. Everything else is in a game's menu (<b>⋯</b>).
+        </p>
+        <p>
+          <b>Copy link</b> in a game's menu gives an address that opens the game directly, for a
+          bookmark or a shortcut. It works in this browser only, because the games are kept here.
         </p>
         <p>
           The games are made for a mouse and a keyboard: many use the right mouse button, and they

@@ -1,6 +1,7 @@
 // The page: the game library (import, play, saves, files) and the running game.
 import type { ProgramEnd } from "../../core/program/program.ts";
 import { BrowserAudio } from "./audio.ts";
+import { findGame, gameLink, libraryLink, linkedGame } from "./deep-link.ts";
 import { download, FileBrowser } from "./file-browser.ts";
 import {
   archiveSource,
@@ -63,6 +64,8 @@ const audio = new BrowserAudio();
 const library = await Library.open();
 const files = new FileBrowser(byId("files") as HTMLDialogElement, library, showMessage);
 let session: GameSession | null = null;
+/** The folder of the running game. */
+let sessionGame = "";
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -137,6 +140,7 @@ function openMenu(anchor: HTMLElement, card: GameCard): void {
   gameMenu.replaceChildren(
     title,
     item("Play", () => void start(card)),
+    item("Copy link", () => void copyLink(card)),
     document.createElement("hr"),
     item("Files…", () => void files.open([card.folder])),
     item("Export saves…", () => void exportSaves(card)),
@@ -378,6 +382,7 @@ function ended(end: ProgramEnd): void {
   session?.display.remove();
   session = null;
   releaseGame();
+  leaveGameEntry();
   void library.flush();
   windowEl.hidden = true;
   libraryEl.hidden = false;
@@ -406,15 +411,19 @@ async function start(card: GameCard): Promise<void> {
     lock = await library.openGame(game);
   } catch (e) {
     status.textContent = "";
+    leaveGameEntry();
     showMessage(`${card.title} could not be loaded: ${errorText(e)}`);
     return;
   }
   if (!lock) {
     status.textContent = "";
+    leaveGameEntry();
     showMessage(`${card.title} is already running in another tab.`);
     return;
   }
   releaseGame = lock.release;
+  sessionGame = game;
+  enterGameEntry(game);
   libraryEl.hidden = true;
   windowEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = false;
@@ -439,6 +448,120 @@ async function start(card: GameCard): Promise<void> {
   });
   await session.run();
   status.textContent = card.title;
+}
+
+// ---- links to games, and the browser's history --------------------------------------------
+//
+// A running game has a history entry of its own (the page's address with ?play=<folder>), so
+// Back returns to the library: like Quit, it asks the game to close, which it may refuse.
+// A link to a game (bookmark, shortcut) offers it with one click to start: browsers let a page
+// play sound only after a click or key press.
+
+/** The game the current history entry is for, or null for the library's. */
+function entryGame(): string | null {
+  const state: unknown = history.state;
+  return typeof state === "object" && state !== null && "play" in state ? String(state.play) : null;
+}
+
+/** popstate events still to come from our own history.back() calls. */
+let ownPops = 0;
+
+/** Makes the current history entry the game's, so that Back leaves the game. */
+function enterGameEntry(folder: string): void {
+  if (entryGame() === folder) return;
+  history.pushState({ play: folder }, "", gameLink(location.href, folder));
+}
+
+/** Goes back to the library's history entry if the current one is a game's. */
+function leaveGameEntry(): void {
+  if (entryGame() === null) return;
+  ownPops++;
+  history.back();
+}
+
+window.addEventListener("popstate", () => {
+  if (ownPops > 0) {
+    ownPops--;
+    return;
+  }
+  const folder = entryGame();
+  if (session) {
+    if (folder === sessionGame) return;
+    // Back (or Forward) while a game runs: stay on its entry until it has really ended
+    history.pushState({ play: sessionGame }, "", gameLink(location.href, sessionGame));
+    session.close();
+    return;
+  }
+  if (launchDialog.open) launchDialog.close("back");
+  if (folder !== null) void offerGame(folder);
+});
+
+const launchDialog = byId("launch") as HTMLDialogElement;
+let launchCard: GameCard | null = null;
+byId("launch-hint").textContent = `${touchOnly ? "Tap" : "Click"} anywhere to play`;
+
+/** Offers the game a link asked for (it is in the current history entry). */
+async function offerGame(folder: string): Promise<void> {
+  await rendering;
+  const card = findGame(await library.cards(), folder);
+  if (!card) {
+    leaveGameEntry();
+    showMessage(
+      `There is no game "${folder}" in this browser's library. Links to games work only in ` +
+        "the browser the game was added to.",
+    );
+    return;
+  }
+  // the entry names the folder as the library spells it
+  history.replaceState({ play: card.folder }, "", gameLink(location.href, card.folder));
+  launchCard = card;
+  const icon = document.createElement("div");
+  icon.className = "launch-icon";
+  icon.append(tileIcon(card));
+  const title = document.createElement("span");
+  title.textContent = card.title;
+  byId("launch-game").replaceChildren(icon, title);
+  launchDialog.returnValue = "";
+  launchDialog.showModal();
+  launchDialog.focus(); // not ✕: Enter and Space start the game
+}
+
+/** Starts the offered game: inside the click or key press, which lets it play sound. */
+function launch(): void {
+  audio.unlock();
+  launchDialog.close("play");
+}
+
+// a click anywhere starts the game, except on ✕ (back to the library)
+launchDialog.addEventListener("click", (e) => {
+  if (e.target instanceof Element && e.target.closest("#launch-close")) {
+    launchDialog.close("library");
+  } else {
+    launch();
+  }
+});
+launchDialog.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target === launchDialog) {
+    e.preventDefault();
+    launch();
+  }
+});
+launchDialog.addEventListener("close", () => {
+  const card = launchCard;
+  launchCard = null;
+  if (launchDialog.returnValue === "play" && card) void start(card);
+  else if (launchDialog.returnValue !== "back") leaveGameEntry(); // ✕ or Escape
+});
+
+async function copyLink(card: GameCard): Promise<void> {
+  const link = gameLink(libraryLink(location.href), card.folder);
+  const note = "It opens the game in this browser, where it was added.";
+  try {
+    await navigator.clipboard.writeText(link);
+    showMessage(`Link to ${card.title} copied:\n${link}\n\n${note}`);
+  } catch {
+    showMessage(`Link to ${card.title}:\n${link}\n\n${note}`);
+  }
 }
 
 fullscreenButton.addEventListener("click", () => {
@@ -529,3 +652,11 @@ registerServiceWorker((applyUpdate) => {
 });
 
 await renderGames();
+
+// opened by a link to a game: the library's entry first, so that Back returns to it
+const linked = linkedGame(location.href);
+if (linked !== null) {
+  history.replaceState(null, "", libraryLink(location.href));
+  history.pushState({ play: linked }, "", gameLink(location.href, linked));
+  void offerGame(linked);
+}
