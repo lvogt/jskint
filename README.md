@@ -1,18 +1,48 @@
 # JSKINT
 
-A browser port of Everett Kaser's **KINT** interpreter (the virtual machine running his
-puzzle games), targeting KINT **5.0** behaviour.
+Play Everett Kaser's puzzle games in the browser: a port of **KINT 5.0**, the interpreter
+that runs games such as Sherlock, Baker Street, Honeycomb Hotel and Dinner With Moriarty.
+
+**Play: <https://lvogt.github.io/jskint/>**
 
 JSKINT is a work by Christian Landvogt, based on KINT by Everett Kaser. It is **not** from
 Everett Kaser nor his work, and Everett Kaser Software does not support it. It contains no
 games: players add the ones they have. Licensed Everett Kaser games are copyrighted material
 and must not be redistributed.
 
+## Playing
+
+1. Get a game from [kaser.com](https://www.kaser.com/): a Windows installer (`.exe`, the
+   free demo or the full version you bought) or a Mac download (`.zip`). A folder of a game
+   installed on Windows works too.
+2. Open JSKINT, choose **Add games…** and pick the file or folder.
+3. Click the game.
+
+The games and their saves stay in your browser: nothing is uploaded anywhere. **Export
+saves…** in a game's menu (**⋯**) downloads them as a zip, **Import saves…** brings them
+back, e.g. into another browser. JSKINT can be installed as an app and then works offline.
+**Copy link** in a game's menu gives an address that opens the game directly in this
+browser. The Help in JSKINT has the details.
+
+- **Browsers:** current Chrome, Edge and Firefox. Other browsers may work but are untested.
+- **Mouse and keyboard:** the games are made for them (many use the right mouse button). On
+  touch screens a long press is a right click, but playing there is awkward.
+- **Not supported:** games made for KINT 6 (Sherlock 7, which kaser.com offers today,
+  Crocotile, Descartes Enigma, Descartes Rainbow, Lair of Moriarty, Occam's Quilt), printing,
+  and installers packed with 7-Zip, such as Sherlock 6's: Sherlock 6 itself runs, added as
+  the folder a Windows installation made.
+
+## Development
+
 > Do not commit KINT sources, builds of them (e.g. the reference WebAssembly), or game files.
 
-## Setup
+Every push to `main` is checked and published on GitHub Pages by
+`.github/workflows/pages.yml`. Tests that need the reference WebAssembly or game files skip
+themselves there (see below).
 
-Requires Node 26 (`nvm use`) and pnpm.
+### Setup
+
+Requires Node 26 and pnpm.
 
 ```sh
 pnpm install
@@ -32,7 +62,7 @@ the page; it is there for browsers that still run the worker of an earlier PWA b
 the same address, which would otherwise keep serving that old build: it removes itself and
 the old caches.
 
-## Layout
+### Layout
 
 - `src/core/` – platform-free interpreter (CPU, memory, .KE loader, …). Type-checked
   without DOM/Node types (`tsconfig.core.json`).
@@ -46,7 +76,7 @@ the old caches.
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
 
-## Reference CPU (differential tests)
+### Reference CPU (differential tests)
 
 The CPU, the graphics functions and the SysFuncs are tested against the original C compiled to WebAssembly. Build it
 locally from the original KINT 5.0 source archive (needs `clang` and `wasm-ld`):
@@ -60,7 +90,7 @@ The output (`kcpu-ref.wasm`, `gfx-ref.wasm`, `sys-ref.wasm`) lands in `reference
 it is missing, so a green run may have compared nothing: `REQUIRE_REFERENCE=1 pnpm test` fails instead (use it whenever the
 reference is built, e.g. before merging CPU, graphics or SysFunc work).
 
-## Game files (optional tests)
+### Game files (optional tests)
 
 `test/vfs/game-zips.test.ts` imports every `*.zip` in `games/` (or the folder named by
 `JSKINT_GAMES`) and loads each game's MAIN.KE through the file layer; it is skipped when
