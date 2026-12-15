@@ -251,8 +251,10 @@ async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]
     }
   }
   status.textContent = "";
-  if (added) await library.keep(); // games worth keeping: ask for persistent storage
   await renderGames();
+  // Games worth keeping: ask for persistent storage. Firefox asks the user and answers only
+  // once they have decided, so the games are shown first and the storage line updated then.
+  if (added) void library.keep().then(renderGames);
 }
 
 const pickFolder = byId("pick-folder") as HTMLInputElement;
