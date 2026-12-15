@@ -1,5 +1,6 @@
 import { exeIcon, type IconImage } from "../../core/pe-icon.ts";
 import { type ImportEntry, importInstall, type ImportReport } from "../../core/vfs/install.ts";
+import { MemFS } from "../../core/vfs/memfs.ts";
 import { nameKey } from "../../core/vfs/path.ts";
 import { writeZip, type ZipInput } from "../../core/vfs/zip.ts";
 import { type DirHandle, isNotFound, MemoryDir } from "./dir-handle.ts";
@@ -64,6 +65,10 @@ export class Library {
   readonly persistent: boolean;
   /** The stored games changed (here or in another tab). */
   onChange: () => void = () => undefined;
+  /** Changes could not be stored (they stay in memory and are tried again). */
+  onStorageError: (error: unknown) => void = (e) => {
+    console.error(e);
+  };
 
   private readonly channel = new BroadcastChannel("jskint-library");
   private readonly root: DirHandle;
@@ -80,27 +85,31 @@ export class Library {
     appData.onFlushed = (folders) => {
       this.broadcast("appData", folders);
     };
+    install.onError = appData.onError = (e) => {
+      this.onStorageError(e);
+    };
     this.channel.onmessage = (e: MessageEvent<ChangeMessage>) => {
-      void this.changedElsewhere(e.data);
+      this.changedElsewhere(e.data).catch((err: unknown) => {
+        console.error(err);
+      });
     };
   }
 
   static async open(): Promise<Library> {
-    let root: DirHandle;
-    let persistent = true;
+    const volumes = async (root: DirHandle): Promise<[Volume, Volume]> => [
+      await Volume.open(await root.getDirectoryHandle("install", { create: true })),
+      await Volume.open(await root.getDirectoryHandle("appdata", { create: true })),
+    ];
     try {
-      root = await (
+      const root = await (
         await navigator.storage.getDirectory()
-      ).getDirectoryHandle("jskint", {
-        create: true,
-      });
-    } catch {
-      root = new MemoryDir();
-      persistent = false;
+      ).getDirectoryHandle("jskint", { create: true });
+      return new Library(root, ...(await volumes(root)), true);
+    } catch (e) {
+      console.error(e);
+      const root = new MemoryDir();
+      return new Library(root, ...(await volumes(root)), false);
     }
-    const install = await Volume.open(await root.getDirectoryHandle("install", { create: true }));
-    const appData = await Volume.open(await root.getDirectoryHandle("appdata", { create: true }));
-    return new Library(root, install, appData, persistent);
   }
 
   /**
@@ -236,15 +245,17 @@ export class Library {
   ): Promise<ImportReport | null> {
     const plan = importPlan(entries, name);
     if (!plan) return null;
+    // stored before the locks go: a game started meanwhile finds all its files
     const report = await this.withGames(plan.folders, async () => {
       for (const folder of plan.folders) await this.install.load(folder);
-      return importInstall(
+      const report = await importInstall(
         this.install.fs,
         entries,
         plan.gameName === undefined ? {} : { gameName: plan.gameName },
       );
+      await this.install.flush();
+      return report;
     });
-    await this.install.flush();
     await this.changeCards((cards) => {
       for (const folder of report.games) {
         const card = (cards[nameKey(folder)] ??= {});
@@ -278,8 +289,16 @@ export class Library {
       Promise.resolve(Reflect.deleteProperty(cards, nameKey(game))),
     );
     if ((await this.games()).length > 0) return;
-    for (const folder of await this.install.folders()) {
-      if (SHARED.includes(nameKey(folder))) await this.install.removeFolder(folder);
+    try {
+      // under their locks: an import in another tab may be adding them with a game
+      await this.withGames(SHARED, async () => {
+        if ((await this.games()).length > 0) return;
+        for (const folder of await this.install.folders()) {
+          if (SHARED.includes(nameKey(folder))) await this.install.removeFolder(folder);
+        }
+      });
+    } catch (e) {
+      if (!(e instanceof GameBusyError)) throw e; // being imported: still needed
     }
   }
 
@@ -311,6 +330,10 @@ export class Library {
       if (e.kind === "file" && path.length > 0)
         files.push({ path, data: await e.read(), mtime: e.mtime });
     }
+    if (files.length === 0) throw new Error("The zip holds no saves.");
+    // every name must be valid before the current saves go (throws a VfsError if not)
+    const check = new MemFS();
+    for (const f of files) check.writeFile(f.path, f.data);
     await this.withGames([game], async () => {
       await this.appData.load(game);
       const fs = this.appData.fs;
@@ -337,7 +360,12 @@ export class Library {
     const named = programs.filter((p) => exe !== undefined && nameKey(p.name) === nameKey(exe));
     let best: IconImage | null = null;
     for (const program of named.length > 0 ? named : programs) {
-      const icon = exeIcon(program.data);
+      let icon: IconImage | null = null;
+      try {
+        icon = exeIcon(program.data);
+      } catch (e) {
+        console.error(e); // a damaged program: no icon
+      }
       if (icon && (!best || icon.width > best.width)) best = icon;
     }
     return best;
@@ -350,7 +378,7 @@ export class Library {
   private changeCards(
     change: (cards: Record<string, StoredCard>) => Promise<boolean>,
   ): Promise<Record<string, StoredCard>> {
-    const run = this.cardWrites.then(async () => {
+    const update = async (): Promise<Record<string, StoredCard>> => {
       let cards: Record<string, StoredCard> = {};
       try {
         const file = await (await this.root.getFileHandle(CARDS)).getFile();
@@ -369,7 +397,12 @@ export class Library {
         await writable.close();
       }
       return cards;
-    });
+    };
+    // the cards are shared by all tabs: one change at a time across them, too
+    const locks = webLocks();
+    const run = this.cardWrites.then(() =>
+      locks ? locks.request("jskint-cards", update) : update(),
+    );
     this.cardWrites = run.then(
       () => undefined,
       () => undefined,
