@@ -144,6 +144,7 @@ export class GameSession implements Platform {
     window.addEventListener(
       "blur",
       () => {
+        this.input.releaseKeys();
         this.post({ type: "activateApp" });
       },
       { signal },
@@ -248,6 +249,12 @@ export class GameSession implements Platform {
   }
 
   private resized(): void {
+    // a flush waits for a frame, and a page hidden meanwhile gets none: show it now
+    if (this.flushing && document.hidden) {
+      this.flushing = false;
+      this.present();
+      this.schedule();
+    }
     this.display.fit();
     const key = this.sizeKey();
     if (key === this.lastSize) return;
@@ -346,12 +353,24 @@ export class GameSession implements Platform {
     this.timer = 0;
   }
 
+  // The browser may refuse a sound (e.g. a sample rate it does not support): the game
+  // goes on without it, as it would without a sound card.
   playSound(wav: Uint8Array, noStop: boolean): void {
-    this.options.audio.playSound(wav, noStop);
+    try {
+      this.options.audio.playSound(wav, noStop);
+    } catch (e) {
+      this.options.warn?.(`Sound not playable: ${String(e)}`);
+    }
   }
 
   playMusic(midi: Uint8Array): boolean {
-    return this.options.audio.playMusic(midi);
+    try {
+      return this.options.audio.playMusic(midi);
+    } catch (e) {
+      this.options.warn?.(`Music not playable: ${String(e)}`);
+      this.options.audio.stopMusic();
+      return false;
+    }
   }
 
   stopMusic(): void {

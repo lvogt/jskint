@@ -281,6 +281,8 @@ export class Program {
     if (this.end) return;
     if (msg.type === "timer") {
       if (this.timerOn) this.timerDue = true;
+    } else if (msg.type === "mouseMove" && this.posted.at(-1)?.type === "mouseMove") {
+      this.posted[this.posted.length - 1] = msg; // Windows, too, keeps only the latest move
     } else {
       this.posted.push(msg);
     }

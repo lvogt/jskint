@@ -37,6 +37,8 @@ export class Input {
   /** Focused, it brings up the on-screen keyboard; what is typed into it goes to the game. */
   private readonly keyboard: HTMLInputElement;
   private keyboardText = KEYBOARD_TEXT;
+  /** Virtual keys held down (by key events seen). */
+  private readonly held = new Set<number>();
 
   constructor(display: Display, post: (msg: WinMsg) => void) {
     this.display = display;
@@ -123,9 +125,22 @@ export class Input {
   capture(on: boolean): void {
     const canvas = this.display.canvas;
     if (this.pointerId === null) return;
-    if (on && !canvas.hasPointerCapture(this.pointerId)) canvas.setPointerCapture(this.pointerId);
-    else if (!on && canvas.hasPointerCapture(this.pointerId))
-      canvas.releasePointerCapture(this.pointerId);
+    try {
+      if (on && !canvas.hasPointerCapture(this.pointerId)) canvas.setPointerCapture(this.pointerId);
+      else if (!on && canvas.hasPointerCapture(this.pointerId))
+        canvas.releasePointerCapture(this.pointerId);
+    } catch {
+      // the pointer is gone (released, out of range): nothing to capture
+    }
+  }
+
+  /**
+   * Releases the keys held down when the page loses the focus: their key-ups go elsewhere
+   * (e.g. Ctrl of Ctrl+Tab), and the game would take them for held until pressed again.
+   */
+  releaseKeys(): void {
+    for (const vk of this.held) this.post({ type: "key", down: false, vk, sys: false });
+    this.held.clear();
   }
 
   /** Touches are right clicks (on) or clicks with long presses as right clicks (off). */
@@ -197,7 +212,11 @@ export class Input {
     if (browserKey(e) || e.isComposing) return;
     e.preventDefault();
     const vk = virtualKey(e);
-    if (vk) this.post({ type: "key", down, vk, sys: isSysKey(e, vk) });
+    if (vk) {
+      if (down) this.held.add(vk);
+      else this.held.delete(vk);
+      this.post({ type: "key", down, vk, sys: isSysKey(e, vk) });
+    }
     if (down) for (const code of typedChars(e)) this.post({ type: "char", code });
   }
 
