@@ -137,6 +137,10 @@ export function isKaserInstaller(zip: ZipArchive): boolean {
   return zip.entries.some((e) => nameKey(e.name) === "SETUP.CTL");
 }
 
+/** Sizes no real SETUP.CTL or package comes near (a damaged or hostile installer). */
+const MAX_CTL = 1 << 20;
+const MAX_PACKAGE = 512 << 20;
+
 const SHARED_PACKAGES: readonly [string, string][] = [
   ["MUSIC.EPK", "Music"],
   ["COMMONUI.EPK", "CommonUI"],
@@ -154,6 +158,7 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
   );
   const ctl = files.get("SETUP.CTL");
   if (!ctl) throw new InstallerError("No SETUP.CTL: not a Kaser installer");
+  if (ctl.size > MAX_CTL) throw new InstallerError("SETUP.CTL is too large");
   const setup = parseSetupCtl(latin1(await zip.read(ctl)));
 
   const installable = setup.filter((g) => {
@@ -185,12 +190,19 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
   const unpack = async (epk: string, folder: string, seed: number): Promise<void> => {
     const entry = files.get(nameKey(epk));
     if (!entry) return;
+    if (entry.size > MAX_PACKAGE) throw new InstallerError(`${epk} is too large`);
     const data = decryptEpk(await zip.read(entry), seed);
     if (data[0] !== 0x50 || data[1] !== 0x4b || data[2] !== 0x03 || data[3] !== 0x04) {
       throw new InstallerError(`${epk}: unknown package encryption`);
     }
+    let archive: ZipArchive;
+    try {
+      archive = ZipArchive.open(data);
+    } catch (e) {
+      throw new InstallerError(`${epk} is damaged: ${e instanceof Error ? e.message : String(e)}`);
+    }
     addFolder(folder);
-    for (const e of zipImportEntries(ZipArchive.open(data))) {
+    for (const e of zipImportEntries(archive)) {
       entries.push({ ...e, path: `EKS/${folder}/${e.path}` });
     }
   };
@@ -209,7 +221,7 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
       else if (c.op === "unpack") await unpack(c.epk, folder, seed);
       else {
         const from = files.get(nameKey(c.from));
-        if (!from || !isValidName(c.to)) continue;
+        if (!from || !isPlainName(c.to)) continue;
         entries.push({
           path: `EKS/${folder}/${c.to}`,
           kind: "file",
@@ -244,7 +256,10 @@ function firstFolder(game: SetupGame): string | undefined {
   return undefined;
 }
 
+/** A name without folders in it. */
+const isPlainName = (name: string): boolean => isValidName(name) && !/[/\\]/.test(name);
+
 function checkedFolder(folder: string): string {
-  if (!isValidName(folder)) throw new InstallerError(`Bad folder name in SETUP.CTL: ${folder}`);
+  if (!isPlainName(folder)) throw new InstallerError(`Bad folder name in SETUP.CTL: ${folder}`);
   return folder;
 }

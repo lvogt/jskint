@@ -151,4 +151,22 @@ describe("installerContents", () => {
     expect(isKaserInstaller(plainZip)).toBe(false);
     await expect(installerContents(plainZip)).rejects.toThrow(/not a Kaser installer/);
   });
+
+  it("rejects folder names with separators and damaged packages", async () => {
+    for (const folder of ["../X", "A\\B", "A/B"]) {
+      const zip = await installer(`S0=X\n F=${folder}\n Z=x.epk\n`, {
+        "X.EPK": await epk({ "MAIN.KE": "ke" }, SHAREWARE_SEED),
+      });
+      await expect(installerContents(zip)).rejects.toThrow(/Bad folder name/);
+    }
+    const copy = await installer("S0=X\n F=X\n Z=x.epk\n C=setup.exe=../up.exe\n", {
+      "X.EPK": await epk({ "MAIN.KE": "ke" }, SHAREWARE_SEED),
+    });
+    const { entries } = await installerContents(copy);
+    expect(entries.map((e) => e.path)).not.toContain("EKS/X/../up.exe");
+    const valid = await epk({ "MAIN.KE": "ke" }, SHAREWARE_SEED);
+    const damaged = decryptEpk(decryptEpk(valid, SHAREWARE_SEED).slice(0, 40), SHAREWARE_SEED);
+    const broken = await installer("S0=X\n F=X\n Z=x.epk\n", { "X.EPK": damaged });
+    await expect(installerContents(broken)).rejects.toThrow(/x\.epk is damaged/);
+  });
 });
