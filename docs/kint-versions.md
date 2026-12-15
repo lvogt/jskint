@@ -129,3 +129,14 @@ A KINT 6 port would be a separate VM: about 8.2k lines of C (`pmach.c` 2953, `gr
 timers, sound and music playback and drawing primitives could be reused. Crocotile
 (`src/crocotile`) is the only KINT 6 game material in the archives. JSKINT does not run KINT 6
 games, and no port is planned.
+
+## Open items
+
+- **Installers packed with 7-Zip.** Sherlock 6 (6.22) is a KINT 5
+  game, but its installer is a 7-Zip self-extractor (the 7z archive starts at byte 128000)
+  instead of a WinZip one. Inside are the usual SETUP.EXE, SETUP.CTL and EPK packages:
+  repacked as a zip, JSKINT imports and runs it fully. Reading such installers needs a 7z
+  reader (LZMA) in JSKINT. Sherlock 7's installer is a 7-Zip one too, but it is a KINT 6
+  game.
+- **KINT 1 games** (Sherlock 5.0 and other 2002 games): reads just around memory blocks,
+  then text with browser fonts in place of the FONTS file (see above).

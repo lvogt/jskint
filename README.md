@@ -1,7 +1,8 @@
 # JSKINT
 
 Play Everett Kaser's puzzle games in the browser: a port of **KINT 5.0**, the interpreter
-that runs games such as Sherlock, Baker Street, Honeycomb Hotel and Dinner With Moriarty.
+that runs games such as Sherlock (if you have a version before Sherlock 7), Baker Street,
+Honeycomb Hotel and Dinner With Moriarty.
 
 **Play: <https://lvogt.github.io/jskint/>**
 
