@@ -75,6 +75,8 @@ the old caches.
 - `reference/` – harnesses for building the original C CPU and graphics functions as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
+- `docs/kint-versions.md` – what changed between the KINT versions (1.04 to 6.3) and what
+  that means for older games and KINT 6.
 
 ### Reference CPU (differential tests)
 
