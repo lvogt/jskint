@@ -90,6 +90,21 @@ function nextMessage(): void {
 
 dialog.addEventListener("close", nextMessage);
 
+/** Runs an action of the page: a failure becomes a message. */
+function attempt(what: string, action: Promise<unknown>): void {
+  action.catch((e: unknown) => {
+    console.error(e);
+    showMessage(`${what} failed: ${errorText(e)}`);
+  });
+}
+
+library.onStorageError = (e) => {
+  showMessage(
+    `Changes could not be stored: ${errorText(e)}\n\nThey are kept while this page is open ` +
+      "and stored with the next change.",
+  );
+};
+
 // ---- library ------------------------------------------------------------------------------
 
 const button = (label: string, onClick: () => void, title = ""): HTMLButtonElement => {
@@ -142,8 +157,12 @@ function openMenu(anchor: HTMLElement, card: GameCard): void {
     item("Play", () => void start(card)),
     item("Copy link", () => void copyLink(card)),
     document.createElement("hr"),
-    item("Files…", () => void files.open([card.folder])),
-    item("Export saves…", () => void exportSaves(card)),
+    item("Files…", () => {
+      attempt("Opening the files", files.open([card.folder]));
+    }),
+    item("Export saves…", () => {
+      attempt("Exporting the saves", exportSaves(card));
+    }),
     item("Import saves…", () => {
       importSaves(card);
     }),
@@ -179,39 +198,47 @@ function gameTile(card: GameCard): HTMLLIElement {
 
 let rendering = Promise.resolve();
 
+/** Shows the library as stored (one rendering at a time; a failure is reported, not kept). */
 function renderGames(): Promise<void> {
-  rendering = rendering.then(async () => {
-    const cards = await library.cards();
-    gamesList.replaceChildren(...cards.map(gameTile));
-    emptyEl.hidden = cards.length > 0;
-    const estimate = await navigator.storage.estimate().catch(() => null);
-    const used =
-      estimate?.usage === undefined ? "" : `${(estimate.usage / 1048576).toFixed(0)} MB stored`;
-    if (!library.persistent) {
-      storageInfo.textContent =
-        "This browser cannot store files: added games are lost when the page closes.";
-    } else if (cards.length === 0) {
-      storageInfo.textContent = "";
-    } else if (await library.kept()) {
-      storageInfo.textContent = used;
-    } else {
-      const help = button("see Help", () => {
-        helpDialog.showModal();
-      });
-      help.className = "link";
-      storageInfo.replaceChildren(
-        `${used} · the browser may delete it when disk space runs low (`,
-        help,
-        ")",
-      );
-    }
+  rendering = rendering.then(renderNow).catch((e: unknown) => {
+    console.error(e);
+    showMessage(`The library could not be shown: ${errorText(e)}`);
   });
   return rendering;
 }
 
+async function renderNow(): Promise<void> {
+  const cards = await library.cards();
+  gamesList.replaceChildren(...cards.map(gameTile));
+  emptyEl.hidden = cards.length > 0;
+  const estimate = await navigator.storage.estimate().catch(() => null);
+  const used =
+    estimate?.usage === undefined ? "" : `${(estimate.usage / 1048576).toFixed(0)} MB stored`;
+  if (!library.persistent) {
+    storageInfo.textContent =
+      "This browser cannot store files: added games are lost when the page closes.";
+  } else if (cards.length === 0) {
+    storageInfo.textContent = "";
+  } else if (await library.kept()) {
+    storageInfo.textContent = used;
+  } else {
+    const help = button("see Help", () => {
+      helpDialog.showModal();
+    });
+    help.className = "link";
+    storageInfo.replaceChildren(
+      `${used} · the browser may delete it when disk space runs low (`,
+      help,
+      ")",
+    );
+  }
+}
+
 library.onChange = () => void renderGames();
 
-byId("browse-files").addEventListener("click", () => void files.open([]));
+byId("browse-files").addEventListener("click", () => {
+  attempt("Opening the files", files.open([]));
+});
 
 // ---- adding games -------------------------------------------------------------------------
 
@@ -379,13 +406,21 @@ async function deleteGame(card: GameCard): Promise<void> {
 // ---- running a game -----------------------------------------------------------------------
 
 let releaseGame = (): void => undefined;
+/** The ended game's lock goes once its last saves are stored (another tab may start it). */
+let releasing = Promise.resolve();
 
 function ended(end: ProgramEnd): void {
   session?.display.remove();
   session = null;
-  releaseGame();
+  const release = releaseGame;
+  releaseGame = () => undefined;
+  releasing = library
+    .flush()
+    .catch((e: unknown) => {
+      library.onStorageError(e);
+    })
+    .finally(release);
   leaveGameEntry();
-  void library.flush();
   windowEl.hidden = true;
   libraryEl.hidden = false;
   fullscreenButton.hidden = quitButton.hidden = true;
@@ -403,13 +438,25 @@ function ended(end: ProgramEnd): void {
   void renderGames();
 }
 
+let starting = false;
+
 async function start(card: GameCard): Promise<void> {
+  if (session || starting) return; // e.g. a double click
+  starting = true;
+  try {
+    await startGame(card);
+  } finally {
+    starting = false;
+  }
+}
+
+async function startGame(card: GameCard): Promise<void> {
   const game = card.folder;
-  if (session) return;
   audio.unlock(); // inside the click: browsers only start audio from a user gesture
   status.textContent = `${card.title}: loading…`;
   let lock: { release: () => void } | null;
   try {
+    await releasing; // the game just quit here: its lock goes once its saves are stored
     lock = await library.openGame(game);
   } catch (e) {
     status.textContent = "";
@@ -432,22 +479,27 @@ async function start(card: GameCard): Promise<void> {
   touchRight.hidden = touchKeys.hidden = !touchOnly;
   touchRight.setAttribute("aria-pressed", "false");
   helpButton.hidden = aboutButton.hidden = true;
-  session = new GameSession({
-    container: windowEl,
-    install: library.install.fs,
-    userData: library.appData.fs,
-    game,
-    audio,
-    systemMessage: showMessage,
-    onEnd: ended,
-    warn: (m) => {
-      console.warn(m);
-    },
-    onProgress: (done, total) => {
-      status.textContent = `${card.title}: loading images ${done}/${total}`;
-    },
-    onTitle: (title) => void library.learnTitle(game, title),
-  });
+  try {
+    session = new GameSession({
+      container: windowEl,
+      install: library.install.fs,
+      userData: library.appData.fs,
+      game,
+      audio,
+      systemMessage: showMessage,
+      onEnd: ended,
+      warn: (m) => {
+        console.warn(m);
+      },
+      onProgress: (done, total) => {
+        status.textContent = `${card.title}: loading images ${done}/${total}`;
+      },
+      onTitle: (title) => void library.learnTitle(game, title),
+    });
+  } catch (error) {
+    ended({ reason: "crash", error });
+    return;
+  }
   await session.run();
   status.textContent = card.title;
 }
@@ -506,6 +558,8 @@ byId("launch-hint").textContent = `${touchOnly ? "Tap" : "Click"} anywhere to pl
 async function offerGame(folder: string): Promise<void> {
   await rendering;
   const card = findGame(await library.cards(), folder);
+  // Back or Forward meanwhile: the entry is no longer this game's
+  if (entryGame() !== folder || launchDialog.open || session) return;
   if (!card) {
     leaveGameEntry();
     showMessage(
@@ -543,7 +597,7 @@ launchDialog.addEventListener("click", (e) => {
   }
 });
 launchDialog.addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target === launchDialog) {
+  if ((e.key === "Enter" || e.key === " ") && e.target === launchDialog && !e.repeat) {
     e.preventDefault();
     launch();
   }
@@ -599,9 +653,14 @@ window.addEventListener("beforeunload", (e) => {
   if (session && !leaving) e.preventDefault();
 });
 // write what the game saved before the page goes (best effort: the page may not wait)
-window.addEventListener("pagehide", () => void library.flush());
+const flushQuietly = (): void => {
+  library.flush().catch((e: unknown) => {
+    console.error(e); // the delayed writes report it
+  });
+};
+window.addEventListener("pagehide", flushQuietly);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) void library.flush();
+  if (document.hidden) flushQuietly();
 });
 
 // ---- help, about, and a note for touch devices -------------------------------------------
