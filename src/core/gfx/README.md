@@ -19,6 +19,7 @@ WebAssembly (`test/gfx`, see below).
 | `jpeg.ts`        | `LoadJPEG` (the KINT wrapper of djpeg.c), `JpegDecoder`, `JpegCache`                                |
 | `sysfont.ts`     | `FitSysFont`, `InitSysFonts`, `FreeSysFonts`, `DrawSysFontText` (GDI replaced by `SysFontRenderer`) |
 | `sysfont-box.ts` | `BoxSysFontRenderer`, a deterministic stand-in renderer                                             |
+| `gdi-text.ts`    | KINT 1.04's text (`FitFont`, `SYS_GETFONT` ... `SYS_TEXT` with GDI fonts) through `SysFontRenderer` |
 
 A `Bitmap` holds 24 bit pixels in B, G, R order (`bits`, `linelen` bytes per row, a multiple of 4) and an optional mask `and` (1 byte per pixel, 255 = transparent). Orientations
 (`BMO_*`, rotation/flip) are handled by `setupBMD/setupBMS`; drawing coordinates are logical.
@@ -250,3 +251,17 @@ Font tests also use the real `fonts` file if found (`KINT_FONTS=<path>`,
 - System fonts are a renderer interface; `pW` is not ported (never written by the original).
 - Screen sizing (`initScreen`, InitScreen's rule) is in `Gfx`; the display size and
   presenting the screen are step 8.
+
+## KINT 1 text
+
+KINT 1 games have no `fonts` file: KINT 1.04 drew their text with GDI fonts. For a MAIN.KE
+of major version 1, `gfx.gdiText` (`gdi-text.ts`) takes over SYS_GETFONT, SYS_RELFONT,
+SYS_BEGTEXT, SYS_TEXTSTYLE, SYS_TEXT, SYS_ENDTEXT and SYS_GETTEXTSIZE, ported from 1.04's
+SYSFUNCS.CPP against the same `SysFontRenderer`: FitFont (Arial or Courier New from 10
+pixels up in steps of 2, then down to one that fits, at least 4; 8 for an empty text or
+one that never fits; R38 gets the extent of "W"), a table of 30 fonts ("Too many FONTS"
+gives handle 30, which selects nothing), the default font of BEGTEXT ("Wy" fitted into
+1/40 of the display height), and TextOut with TA_LEFT | TA_TOP in an opaque or transparent
+background. Text is Windows-1252. Drawing goes straight into the bitmap (clipped and
+oriented as `setupBMD` sets up) and invalidates the screen as TextBMB does; GDI itself
+would not, but KINT 5.0 does for all text.

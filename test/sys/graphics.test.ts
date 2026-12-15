@@ -52,6 +52,7 @@ import {
   SYS_RECTEDGED,
   SYS_RECTOUTLINE,
   SYS_RECTSOLID,
+  SYS_RELFONT,
   SYS_RGB2HSL,
   SYS_SAVEBM,
   SYS_SETPIXEL,
@@ -67,7 +68,9 @@ import { bltBMB, compressBMB, stretchBMB } from "../../src/core/gfx/blit.ts";
 import { colorizeBMB, grayBMB } from "../../src/core/gfx/color.ts";
 import { lineBMB, ovalBMB, pointBMB, rectBMB } from "../../src/core/gfx/draw.ts";
 import { fitFont, Fonts, textBMB, textSizeBMB } from "../../src/core/gfx/font.ts";
+import { GdiText } from "../../src/core/gfx/gdi-text.ts";
 import { Gfx, GfxError } from "../../src/core/gfx/gfx.ts";
+import { BoxSysFontRenderer } from "../../src/core/gfx/sysfont-box.ts";
 import { HandleFault } from "../../src/core/sys/args.ts";
 import { sysLabel } from "../../src/core/sys/dispatch.ts";
 import { createRefSys } from "../reference/ref-sys.ts";
@@ -532,6 +535,38 @@ describe("text", () => {
     // an unbalanced ENDTEXT restores slot 0 (the last BEGTEXT's state) as C does
     env.call(SYS_ENDTEXT);
     expect([env.gfx.curBackColor, env.gfx.curTextColor, env.gfx.curFont]).toEqual([1, 2, 3]);
+  });
+
+  it("uses KINT 1's GDI text where the game has one (gfx.gdiText)", () => {
+    const env = createTestEnv();
+    const screen = env.gfx.createScreen(60, 30);
+    if (!screen) throw new Error("no screen");
+    const boxes = new BoxSysFontRenderer();
+    const gdi = new GdiText(boxes, env.warn);
+    env.gfx.gdiText = gdi;
+    putString(env, 0x20, "W");
+    dwords(env, { [REG_14]: 0x20, [REG_15]: 0 });
+    words(env, { [REG_39]: 100, [REG_38]: 13, [REG_37]: 0 });
+    env.call(SYS_GETFONT);
+    // FitFont: 10 pixels (cell 12); R38 the extent of "W", R37 the ascent
+    expect([REG_39, REG_38, REG_37].map((x) => env.cpu.getRegU16(x))).toEqual([0, 12, 9]);
+    dwords(env, { [REG_14]: 0x0000ff, [REG_13]: 0x00ff00 });
+    words(env, { [REG_39]: 0 });
+    env.call(SYS_BEGTEXT);
+    env.call(SYS_TEXTSTYLE);
+    dwords(env, { [REG_14]: 0x20 });
+    env.call(SYS_GETTEXTSIZE);
+    expect([REG_39, REG_38, REG_37].map((x) => env.cpu.getRegU16(x))).toEqual([6, 12, 9]);
+    words(env, { [REG_39]: 1, [REG_38]: 2 });
+    env.call(SYS_TEXT);
+    expect([...screen.bits.subarray(5 * screen.linelen + 6, 5 * screen.linelen + 9)]).toEqual([
+      0, 255, 0,
+    ]);
+    env.call(SYS_ENDTEXT);
+    words(env, { [REG_39]: 0 });
+    env.call(SYS_RELFONT);
+    expect(boxes.live.size).toBe(0);
+    expect(env.gfx.curFont).toBe(0); // the bitmap font state is not touched
   });
 
   it("starts the stack with zeros like the C globals", () => {

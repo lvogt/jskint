@@ -65,6 +65,8 @@ export interface SysFontRenderer {
    * (ascent + descent, including internal leading) of the font.
    */
   measure(font: SysFontHandle, text: string): { cx: number; cy: number };
+  /** GetTextMetrics' tmAscent: from the top of the cell to the baseline. */
+  ascent(font: SysFontHandle): number;
   /**
    * TextOutW at (0, 0) with TA_LEFT | TA_TOP (the top left of the cell) into a `width` x
    * `height` area: returns the glyph coverage, 0 (nothing) to 255 (solid), one byte per

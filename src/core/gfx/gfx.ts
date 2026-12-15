@@ -15,6 +15,7 @@ import {
   BMO_NORMAL,
 } from "./bitmap.ts";
 import type { Fonts } from "./font.ts";
+import type { GdiText } from "./gdi-text.ts";
 import { BitmapRegistry } from "./registry.ts";
 import type { SysFonts } from "./sysfont.ts";
 
@@ -46,6 +47,8 @@ export class Gfx {
   curFont = 0;
   /** The loaded `fonts` file (SysStartup), see font.ts. */
   fonts: Fonts | null = null;
+  /** KINT 1 games: text in GDI fonts in place of the `fonts` file, see gdi-text.ts. */
+  gdiText: GdiText | null = null;
   /**
    * Called where the C code calls InvalidateRect() in InvalidateScreen(): with the changed
    * rectangle of the screen bitmap in physical pixels (`left, top` inclusive, `right, bottom`

@@ -28,6 +28,8 @@ browser. The Help in JSKINT has the details.
 - **Browsers:** current Chrome, Edge and Firefox. Other browsers may work but are untested.
 - **Mouse and keyboard:** the games are made for them (many use the right mouse button). On
   touch screens a long press is a right click, but playing there is awkward.
+- **Older games:** games from 2002 made for KINT 1, such as Sherlock 5.0, run too. They
+  came without the bitmap fonts of later games, so their text uses the browser's fonts.
 - **Not supported:** games made for KINT 6 (Sherlock 7, which kaser.com offers today,
   Crocotile, Descartes Enigma, Descartes Rainbow, Lair of Moriarty, Occam's Quilt), printing,
   and installers packed with 7-Zip, such as Sherlock 6's: Sherlock 6 itself runs, added as

@@ -210,6 +210,14 @@ describe("start-up (WinMain)", () => {
     expect(noFonts.platform.messages).toEqual(["FONTS file missing"]);
   });
 
+  it("starts a KINT 1 game without a fonts file: its text uses GDI fonts", () => {
+    const s = setup({ files: { "MAIN.KE": keImage({ handlers: {}, major: 1 }).file } });
+    expect(s.settle()).toEqual({ state: "waiting" });
+    expect(s.platform.messages).toEqual([]);
+    expect(s.program.gfx.fonts).toBeNull();
+    expect(s.program.gfx.gdiText).not.toBeNull();
+  });
+
   it("TERM before the window exists ends without KHDR_SHUT_DOWN", () => {
     const s = setup({ handlers: { [K.KHDR_BEGIN_STARTUP]: [...sysFunc(SPY), TERM] } });
     expect(ended(s.settle())).toEqual({ reason: "term" });

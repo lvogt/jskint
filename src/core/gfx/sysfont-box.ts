@@ -39,6 +39,11 @@ export class BoxSysFontRenderer implements SysFontRenderer {
     return { cx, cy: Math.ceil(style.height * 1.2) };
   }
 
+  ascent(font: SysFontHandle): number {
+    const style = font as SysFontStyle;
+    return Math.ceil(style.height * 1.2) - Math.ceil(style.height * 0.25);
+  }
+
   render(font: SysFontHandle, text: string, width: number, height: number): Uint8Array {
     const style = font as SysFontStyle;
     const out = new Uint8Array(width * height);

@@ -83,27 +83,31 @@ All in `vendor/kint50/src/pmach.c`; JSKINT follows them:
 ## Games made for KINT 1
 
 KINT 1 games (KE major version 1, e.g. Sherlock 5.0 from 2002) ship no FONTS file, so the
-original KINT 5.0 stops at start-up with "FONTS file missing", and so does JSKINT. Opcodes
-and SysFunc numbers of 1.04 are all still there in 5.0 (5.0 only fills slots 1.04 left
-unused: 0x56, 0x57, 0x97, 0xB8, 0xB9, 0xFF).
+original KINT 5.0 stops at start-up with "FONTS file missing". Opcodes and SysFunc numbers
+of 1.04 are all still there in 5.0 (5.0 only fills slots 1.04 left unused: 0x56, 0x57, 0x97,
+0xB8, 0xB9, 0xFF).
 
-An experiment (December 2026, not part of JSKINT) got Sherlock 5.0's shareware demo to its
-playing board in JSKINT with two changes:
+JSKINT runs them (Sherlock 5.0's shareware demo plays) with two changes:
 
-1. **A FONTS file:** Baker Street's, copied into the game folder. With FONTS present, the
-   game's font requests (SysGetFont: R39 handle, R38 height, R37 ascent) are served by the
-   bitmap fonts; 1.x's SysRelFont is a no-op in 5.0. A real solution needs a font source
-   that JSKINT may use: the FONTS file of another installed game, or one generated from
-   browser fonts.
-2. **Reads just below the KE:** starting a puzzle runs `LD0 d,=0xFFFFFFFF` (MAIN.KE code
-   offset 0x14880), a load from code base − 1. In the C, the pointer wraps to the bytes just
-   before the KE's `malloc` block (heap bookkeeping): garbage, no crash. JSKINT maps blocks
-   exactly and faults. Returning 0 for that read let the game go on.
+1. **Text with browser fonts** (`src/core/gfx/gdi-text.ts`). For a MAIN.KE of major version
+   1, JSKINT does not load a FONTS file. SYS_GETFONT, SYS_RELFONT, SYS_BEGTEXT,
+   SYS_TEXTSTYLE, SYS_TEXT, SYS_ENDTEXT and SYS_GETTEXTSIZE work as in 1.04 (SYSFUNCS.CPP
+   FitFont and GDI's CreateFont / TextOut): Arial or Courier New fitted from 10 pixels up
+   in steps of 2, at most 30 fonts, BEGTEXT selects a default font fitted to "Wy" in 1/40
+   of the screen height, and opaque or transparent backgrounds. Text is Windows-1252.
+2. **Reads just around memory blocks** (`READ_SLACK_*` in `src/core/address-space.ts`).
+   Starting a puzzle runs `LD0 d,=0xFFFFFFFF` (MAIN.KE code offset 0x14880), a load from
+   code base − 1. In the C, the pointer wraps to the bytes just before the KE's `malloc`
+   block (heap bookkeeping): garbage, no crash. JSKINT reads 0 there, for any block, up to
+   32 bytes before and 4 KiB after.
+
+An earlier experiment had used Baker Street's FONTS file instead: the game then gets bitmap
+fonts through 5.0's FitFont, which works but needs another game's file.
 
 Open risk: `PUSH b`/`POP b` move one byte in 1.x and a WORD from 2.0 on, without a version
 check. A 1.x program that relies on the old stack layout would misbehave (in 5.0 too).
-Sherlock 5.0 reached its board without a change here; a KINT 1 mode would make them one
-byte for major-1 games.
+Sherlock 5.0 plays without a change there; a KINT 1 mode could make them one byte for
+major-1 games.
 
 ## KINT 6
 
@@ -138,5 +142,4 @@ games, and no port is planned.
   repacked as a zip, JSKINT imports and runs it fully. Reading such installers needs a 7z
   reader (LZMA) in JSKINT. Sherlock 7's installer is a 7-Zip one too, but it is a KINT 6
   game.
-- **KINT 1 games** (Sherlock 5.0 and other 2002 games): reads just around memory blocks,
-  then text with browser fonts in place of the FONTS file (see above).
+- **KINT 1 games:** only Sherlock 5.0 is tested. The PUSH/POP b risk above is open.

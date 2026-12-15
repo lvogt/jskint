@@ -47,6 +47,7 @@ import {
   BMO_NORMAL,
 } from "../gfx/bitmap.ts";
 import { FontsError, loadFonts } from "../gfx/font.ts";
+import { GdiText } from "../gfx/gdi-text.ts";
 import { Gfx } from "../gfx/gfx.ts";
 import type { JpegDecoder } from "../gfx/jpeg.ts";
 import type { SysFontRenderer } from "../gfx/sysfont.ts";
@@ -369,7 +370,7 @@ export class Program {
     if (!ke) throw new Exit({ reason: "startup" });
     this.mainKE = ke;
     this.cpu.mainKE = ke;
-    this.sysStartup();
+    this.sysStartup(ke);
     // InitScreen(0, 0): no screen yet, so no KHDR_SCREEN_CHANGE
     this.initScreen(0, 0);
     yield* this.keMsg(KHDR_BEGIN_STARTUP, 0, 0, 0);
@@ -385,8 +386,15 @@ export class Program {
     yield* this.keMsg(KHDR_IDLE, 0, 0, 0);
   }
 
-  /** The font part of SysStartup. */
-  private sysStartup(): void {
+  /**
+   * The font part of SysStartup. KINT 1 games come without a `fonts` file: they get the
+   * GDI text of KINT 1 (gdi-text.ts) instead.
+   */
+  private sysStartup(ke: KE): void {
+    if (ke.reqMajor < 2) {
+      this.gfx.gdiText = new GdiText(this.env.sysFontRenderer, this.env.warn);
+      return;
+    }
     try {
       this.gfx.fonts = loadFonts(this.files);
     } catch (error) {
@@ -407,6 +415,7 @@ export class Program {
   private initScreen(minW: number, minH: number): boolean {
     const display = this.platform.screenSize();
     const redraw = this.gfx.kBuf !== null;
+    this.gfx.gdiText?.initScreen(display.w, display.h);
     if (!this.gfx.initScreen(display.w, display.h, minW, minH)) {
       this.platform.systemMessage("Failed creating screen BITMAP");
       throw new Exit({ reason: "crash", error: new Error("Failed creating screen BITMAP") });
@@ -626,6 +635,8 @@ export class Program {
     // SysCleanup
     this.gfx.deleteAllBitmaps();
     this.gfx.fonts = null;
+    this.gfx.gdiText?.free();
+    this.gfx.gdiText = null;
   }
 
   private freeQueue(): void {

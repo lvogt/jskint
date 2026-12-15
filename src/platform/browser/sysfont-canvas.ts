@@ -1,13 +1,14 @@
 import type { SysFontHandle, SysFontRenderer, SysFontStyle } from "../../core/gfx/sysfont.ts";
 
 /**
- * KINT's system fonts (GDI's Tahoma, Times New Roman, Courier New) drawn with an
+ * KINT's system fonts (GDI's Tahoma, Times New Roman, Courier New; Arial for KINT 1) drawn with an
  * OffscreenCanvas. Metrics and glyphs cannot match GDI's exactly (other font files,
  * other rasterizer); the families fall back to look-alikes where the Windows fonts are
  * missing.
  */
 const FAMILIES: Readonly<Record<string, string>> = {
   Tahoma: 'Tahoma, Verdana, "DejaVu Sans", sans-serif',
+  Arial: 'Arial, Helvetica, "Liberation Sans", sans-serif',
   "Times New Roman": '"Times New Roman", Times, "Liberation Serif", serif',
   "Courier New": '"Courier New", Courier, "Liberation Mono", monospace',
 };
@@ -55,6 +56,10 @@ export class CanvasSysFontRenderer implements SysFontRenderer {
     const f = font as CanvasFont;
     this.ctx.font = f.css;
     return { cx: Math.round(this.ctx.measureText(text).width), cy: f.ascent + f.descent };
+  }
+
+  ascent(font: SysFontHandle): number {
+    return (font as CanvasFont).ascent;
   }
 
   render(font: SysFontHandle, text: string, width: number, height: number): Uint8Array {

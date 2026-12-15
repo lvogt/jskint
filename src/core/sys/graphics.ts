@@ -24,6 +24,9 @@
  * - SYS_GETFONT with a font number the `fonts` file does not have (C reads beyond
  *   `pFontTable`) throws HandleFault; without a loaded `fonts` file the text functions
  *   throw `GfxError`.
+ * - KINT 1 games (`gfx.gdiText`) get the text functions of KINT 1.04, which drew with GDI
+ *   fonts (gdi-text.ts): KINT 5.0 has only the bitmap fonts of the `fonts` file, which
+ *   these games do not have.
  * - SYS_SETWINDOWPOS does nothing (a page cannot move its window); SYS_GETWINDOWPOS and
  *   SYS_GETSCREENSIZE report what `env.host` says. Before the window exists (start-up, until
  *   CreateWindow) C's KINT_GetWindowPos sets only R11 = SW_SHOWNORMAL; R12-R15 get
@@ -107,6 +110,7 @@ import { createMaskBMB, loadBMB, saveBMB } from "../gfx/bmp.ts";
 import { colorizeBMB, grayBMB, hsl2rgb, rgb2hsl } from "../gfx/color.ts";
 import { lineBMB, ovalBMB, pointBMB, rectBMB, rectGradientBMB } from "../gfx/draw.ts";
 import { fitFont, textBMB, textSizeBMB } from "../gfx/font.ts";
+import { decodeAnsi } from "../gfx/gdi-text.ts";
 import { GfxError, setupBMD } from "../gfx/gfx.ts";
 import { loadJPEG } from "../gfx/jpeg.ts";
 import { HandleFault, memblkBase, memblkPtr } from "./args.ts";
@@ -495,12 +499,25 @@ export const graphicsSysFuncs: SysGroup = ({ cpu, gfx, files, jpeg, host }) => {
       cpu.setRegU8(REG_83, 0);
     },
     [SYS_GETTEXTSIZE]: () => {
-      const size = textSizeBMB(gfx, textAt(REG_14));
+      const size = gfx.gdiText?.textSize(textAt(REG_14)) ?? textSizeBMB(gfx, textAt(REG_14));
       cpu.setRegU16(REG_39, size.w);
       cpu.setRegU16(REG_38, size.h);
       cpu.setRegU16(REG_37, size.a);
     },
     [SYS_GETFONT]: (ke) => {
+      const gdi = gfx.gdiText;
+      if (gdi) {
+        const { handle, size } = gdi.fitFont(
+          decodeAnsi(textAt(REG_14)),
+          cpu.getRegU16(REG_39),
+          cpu.getRegU16(REG_38),
+          cpu.getRegU16(REG_37),
+        );
+        cpu.setRegU16(REG_39, handle);
+        cpu.setRegU16(REG_38, size.cy);
+        cpu.setRegU16(REG_37, gdi.ascent(handle));
+        return;
+      }
       const fonts = fontsOf();
       let w: number;
       if (cpu.getRegU16(REG_38) === 0 && rev(ke) >= 3) {
@@ -556,26 +573,43 @@ export const graphicsSysFuncs: SysGroup = ({ cpu, gfx, files, jpeg, host }) => {
     },
     [SYS_RELFONT]: () => {
       // nothing to do with "internal" fonts
+      gfx.gdiText?.release(cpu.getRegU16(REG_39));
     },
     [SYS_BEGTEXT]: () => {
+      if (gfx.gdiText) {
+        gfx.gdiText.begin();
+        return;
+      }
       moldBack[moldCnt] = gfx.curBackColor;
       moldText[moldCnt] = gfx.curTextColor;
       moldFont[moldCnt] = gfx.curFont;
       if (moldCnt < MAXFONTS - 1) ++moldCnt;
     },
     [SYS_ENDTEXT]: () => {
+      if (gfx.gdiText) {
+        gfx.gdiText.end();
+        return;
+      }
       if (moldCnt) --moldCnt;
       gfx.curBackColor = moldBack[moldCnt] ?? 0;
       gfx.curTextColor = moldText[moldCnt] ?? 0;
       gfx.curFont = moldFont[moldCnt] ?? 0;
     },
     [SYS_TEXTSTYLE]: () => {
+      if (gfx.gdiText) {
+        gfx.gdiText.style(cpu.getRegU32(REG_14), cpu.getRegU32(REG_13), cpu.getRegU16(REG_39));
+        return;
+      }
       gfx.curBackColor = cpu.getRegU32(REG_14);
       gfx.curTextColor = cpu.getRegU32(REG_13);
       gfx.curFont = cpu.getRegU16(REG_39);
     },
     [SYS_TEXT]: () => {
       const bm = handleBM(cpu.getRegU32(REG_15));
+      if (gfx.gdiText) {
+        gfx.gdiText.text(gfx, bm, cpu.getReg16(REG_39), cpu.getReg16(REG_38), textAt(REG_14));
+        return;
+      }
       textBMB(gfx, bm, cpu.getReg16(REG_39), cpu.getReg16(REG_38), textAt(REG_14));
     },
   };
