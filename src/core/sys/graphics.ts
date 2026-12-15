@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * SysFunc() graphics and text functions (pmach.c): bitmaps (SYS_CREBM ... SYS_STRETCHMBM,
  * SYS_LOADLOSSYBM, SYS_INVDRAW*, SYS_MASKBM, SYS_SAVEBM, SYS_ORIENTBM), drawing (SYS_RECT*,

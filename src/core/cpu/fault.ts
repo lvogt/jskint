@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * x86 #DE (divide error): integer division by zero, or a signed 32-bit INT_MIN / -1. The
  * original takes the processor exception and crashes (main.c `unhandled_handler` shows

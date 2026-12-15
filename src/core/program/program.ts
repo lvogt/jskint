@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * A running KINT program: WinMain's start-up and message loop and MainWndProc (main.c),
  * without Windows. The platform posts window messages (`post`), calls `run` to let the

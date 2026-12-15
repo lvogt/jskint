@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // KINT's built-in bitmap fonts: the `fonts` file (SysStartup), FitFont, TextSizeBMB, TextBMB.
 //
 // File layout (little endian): WORD numFonts; DWORD offsets of the fonts (from the start of

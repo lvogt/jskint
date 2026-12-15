@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Port of BltBMB, StretchBMB and CompressBMB (pmach.c).
 //
 // The C code repeats every loop for alpha blending on/off, masked/unmasked and inverted/not

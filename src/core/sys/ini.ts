@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * The INI file functions of SYS_GETSYSTEMDATA (sub-functions 100-117): the globals INIbuf,
  * INIsize, INIused, pINIsec and pINIvar and the helpers GetChksum, FindSec, FindVar,

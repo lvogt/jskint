@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Port of LoadBMB, SaveBMB and CreateMaskBMB (pmach.c): Windows .BMP files through KFiles.
 import { DIR_GAME, O_RDBIN, O_WRBINNEW, SEEK_CUR, SEEK_END, SEEK_SET } from "../constants.ts";
 import type { KFiles } from "../vfs/kfiles.ts";

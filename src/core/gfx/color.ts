@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Port of GrayBMB and ColorizeBMB (pmach.c), and the RGB/HSL conversions of the
 // SYS_RGB2HSL / SYS_HSL2RGB handlers. All integer divisions truncate towards zero as in C.
 import type { Bitmap } from "./bitmap.ts";

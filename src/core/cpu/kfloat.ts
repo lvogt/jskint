@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Soft-float routines of KINT 5.0 (float.c): IEEE single precision implemented with integer
 // arithmetic, so results are identical on every platform. Floats are passed and returned as
 // their 32-bit patterns (C: KFf4 reinterpreted as DWORD).

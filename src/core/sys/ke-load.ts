@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * SysFunc() .KE functions (pmach.c, KINT 2.0): SYS_LOADKE, SYS_UNLOADKE, SYS_MSGKE. A .KE can
  * load further .KE files and exchange messages with them (none of the known games ships a

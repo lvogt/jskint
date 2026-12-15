@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // KINT interface constants (KINT 5.0 interpreter, pmach.h).
 // Flat names mirror the C source to keep the port easy to compare against it.
 

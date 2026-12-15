@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Main opcodes 0x40-0x7F: indexed loads/stores (LD2/LDS/ST0-ST2/STS), PU0/PO0, the 0x56/0x57
 // memory-op family (LDM/ADD/SUB/CMP/TST/AND/OR/XOR, LEA/PEA), LSA, B2I, CLR/PUR/POR, SAF/REF,
 // RET b. Literal port of the corresponding ExecKE() cases (KINT 5.0).

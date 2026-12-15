@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // The bitmap list of main.c (CreateBMB / DeleteBMB, the `pbFirst` chain) plus the handle table
 // the K program sees: in C a "bitmap handle" is the PBMB pointer itself.
 import { type Bitmap, createBitmap } from "./bitmap.ts";

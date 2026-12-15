@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // System fonts (pmach.c FitSysFont, InitSysFonts, FreeSysFonts, DrawSysFontText): text in
 // the operating system's outline fonts, as opposed to the bitmap fonts of the `fonts` file.
 // The original drives Windows GDI (CreateFontIndirectW, GetTextExtentPoint32W, TextOutW into a

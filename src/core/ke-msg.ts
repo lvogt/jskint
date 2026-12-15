@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * Sending messages (events) to a .KE: KEmsg() and SendMsgKE() of KINT 5.0's pmach.c. The main
  * loop sends every event to the main .KE with `keMsg`; SYS_LOADKE / UNLOADKE / MSGKE send them

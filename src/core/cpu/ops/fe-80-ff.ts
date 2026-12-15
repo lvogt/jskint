@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // 0xFE (misc) sub-opcodes 0x80-0xFF. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { MemoryFault } from "../../address-space.ts";
 import { REG_14, REG_15, REG_16 } from "../../constants.ts";

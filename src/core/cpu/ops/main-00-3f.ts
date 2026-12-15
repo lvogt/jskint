@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Main opcodes 0x00-0x3F: shifts/rotates, register arithmetic/logic, CMP/TST, XCH, LDR/LDE,
 // ABIT, LD0/LD1/LD2. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_1, REG_2, REG_96 } from "../../constants.ts";

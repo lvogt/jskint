@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * SysFunc() string and memory functions: SYS_STRCAT ... SYS_MEMCMP, SYS_MEMSET2/4 and the
  * `00` variants on the running .KE's block (pmach.c, "SYS_STRCAT" ... "SYS_MEMCMP00").

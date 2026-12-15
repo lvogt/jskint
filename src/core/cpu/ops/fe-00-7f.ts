@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // 0xFE (misc) sub-opcodes 0x00-0x7F. Literal port of the corresponding ExecKE() cases (KINT 5.0).
 import { REG_3, REG_4, REG_5, REG_7 } from "../../constants.ts";
 import {

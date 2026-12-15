@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Code shared between opcode groups: the targets of `goto ijmp` / `goto kjmp` in ExecKE().
 import type { KCPU } from "../cpu.ts";
 

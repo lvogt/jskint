@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Main opcodes 0x80-0xFD: RET, INC/DEC/NOT/NEG, PUSH/POP, memory loads/stores with immediates,
 // IJMP/KJMP, JSR/JSI, immediate arithmetic, conditional jumps, SysFunc, 0xFB (JSR/LJxx/JMP[]),
 // JSI, RET. Literal port of the corresponding ExecKE() cases (KINT 5.0).

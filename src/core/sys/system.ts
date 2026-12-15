@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * SysFunc() system functions (pmach.c): SYS_GETSYSTEMDATA (system strings, %f, trigonometry,
  * system fonts, KeyMsg, the INI file functions, the clipboard hooks), time (SYS_TIMEREG,

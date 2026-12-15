@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // Port of PointBMB, LineBMB, RectBMB, RectGradientBMB and OvalBMB (pmach.c).
 //
 // Colours are DWORDs 0x00BBGGRR (as passed by the K code); the bitmap stores B, G, R bytes.

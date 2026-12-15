@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 /**
  * SysFunc() file, memory and printing functions (pmach.c): SYS_FILESIZE ... SYS_DELETE,
  * SYS_MAKESHARECOPY, SYS_MAKEFOLDER, SYS_DELFOLDER, SYS_ALLOCMEM, SYS_FREEMEM and the

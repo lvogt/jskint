@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 import type { KCPU } from "../cpu/cpu.ts";
 import type { KE } from "../ke.ts";
 

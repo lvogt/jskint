@@ -1,3 +1,6 @@
+// Translated from KINT 5.0, © 2002–2025 Everett Kaser
+// JSKINT is not from Everett Kaser nor his work (see NOTICE.md).
+
 // LoadJPEG (djpeg.c): the KINT-specific wrapper around the IJG libjpeg 6b decoder. The decoder
 // itself is not ported; it is injected as a `JpegDecoder` (see README, "JPEG").
 import { DIR_LOSSY, O_RDBIN, SEEK_END, SEEK_SET } from "../constants.ts";
