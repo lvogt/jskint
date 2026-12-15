@@ -14,7 +14,8 @@ import { decodeUtf8 } from "./utf8.ts";
  * saves are stored under, is not in the zip: it comes from Kaser's catalog.
  */
 
-const RESOURCES = /^([^/]+\.app)\/Contents\/Resources\/(.*)$/i;
+/** An app's resources; the app may be in a folder (an unzipping tool's, the user's). */
+const RESOURCES = /^((?:[^/]+\/)*?[^/]+\.app)\/Contents\/Resources\/(.*)$/i;
 /** Mac-only resources (interface files, the compiled asset catalog, the icon). */
 const MAC_ONLY = /^([^/]+\.lproj(\/|$)|Assets\.car$|AppIcon\.icns$)/i;
 const SHARED: Record<string, string> = { MUSIC: "Music", COMMONUI: "CommonUI" };
@@ -26,7 +27,10 @@ export interface MacGame {
   readonly icon: IconImage | null;
 }
 
-/** The app bundle among `entries` whose Contents/Resources holds a MAIN.KE; null if none. */
+/**
+ * The app bundle among `entries` whose Contents/Resources holds a MAIN.KE (its path, with
+ * the folders it is in); null if none.
+ */
 export function macAppName(entries: readonly ImportEntry[]): string | null {
   for (const e of entries) {
     const m = RESOURCES.exec(e.path.replace(/\\/g, "/"));
@@ -51,16 +55,18 @@ export async function macAppContents(
     return entry ? entry.read() : null;
   };
 
+  const name = app.slice(app.lastIndexOf("/") + 1);
   const ke = (await read("Resources/MAIN.KE")) ?? new Uint8Array(0);
-  if (ke.length < 20 || requiresNewerInterpreter(ke[6] ?? 0, ke[7] ?? 0)) {
+  if (ke.length < 20) throw new ImportError(`${name}: its MAIN.KE is damaged`);
+  if (requiresNewerInterpreter(ke[6] ?? 0, ke[7] ?? 0)) {
     throw new ImportError(
-      `${app} needs a newer KINT than JSKINT has: KINT 6 games (e.g. Sherlock 7) do not run yet`,
+      `${name} needs a newer KINT than JSKINT has: KINT 6 games (e.g. Sherlock 7) do not run yet`,
     );
   }
   const plist = await read("Info.plist");
   const title =
     (plist && plistString(decodeUtf8(plist), "EKSGameName")) ??
-    app.replace(/\.app$/i, "").replace(/\s+(SHAR|DEMO|LIC)$/i, "");
+    name.replace(/\.app$/i, "").replace(/\s+(SHAR|DEMO|LIC)$/i, "");
   const folder = kaserGameFolder(title) ?? fallbackFolder(title);
   const icns = await read("Resources/AppIcon.icns");
   const icon = icns ? icnsIcon(icns) : null;
@@ -85,11 +91,11 @@ export async function macAppContents(
   return { game: { title, folder, icon }, entries };
 }
 
-/** A string value of an XML property list; null if missing (or the list is binary). */
+/** A string value of an XML property list; null if missing, blank (or the list is binary). */
 function plistString(xml: string, key: string): string | null {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const m = new RegExp(`<key>\\s*${escaped}\\s*</key>\\s*<string>([^<]*)</string>`).exec(xml);
-  if (!m?.[1]) return null;
+  if (!m?.[1]?.trim()) return null;
   return m[1]
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")

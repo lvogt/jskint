@@ -137,6 +137,27 @@ describe("macAppContents", () => {
     await expect(macAppContents(kint6)).rejects.toThrow(/KINT 6/);
   });
 
+  it("finds an app in a folder, e.g. one an unzipping tool made", async () => {
+    const zip = await app({
+      "WatsonsMapDEMO/Watson's Map DEMO.app/Contents/Info.plist": plist(" "), // blank
+      "WatsonsMapDEMO/Watson's Map DEMO.app/Contents/Resources/MAIN.KE": ke(4),
+      "WatsonsMapDEMO/Watson's Map DEMO.app/Contents/Resources/MUSIC/A.MID": "mid",
+    });
+    const source = zipImportEntries(zip);
+    expect(macAppName(source)).toBe("WatsonsMapDEMO/Watson's Map DEMO.app");
+    const { game, entries } = await macAppContents(source);
+    expect([game.title, game.folder]).toEqual(["Watson's Map", "WATSON"]);
+    const install = new MemFS();
+    await importInstall(install, entries);
+    const files = [...install.walk()].filter((e) => e.kind === "file").map((e) => e.path);
+    expect(files.sort()).toEqual(["Music/A.MID", "WATSON/MAIN.KE"]);
+  });
+
+  it("calls a too short MAIN.KE damaged", async () => {
+    const zip = await app({ "S.app/Contents/Resources/MAIN.KE": "KASMB" });
+    await expect(macAppContents(zipImportEntries(zip))).rejects.toThrow(/damaged/);
+  });
+
   it("is not fooled by zips of installed games", async () => {
     const zip = await app({ "BAKER/MAIN.KE": ke(4) });
     expect(macAppName(zipImportEntries(zip))).toBeNull();
