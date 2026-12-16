@@ -319,11 +319,17 @@ export class Library {
 
   /**
    * Replaces a game's AppData folder with the contents of a save zip (with or without the
-   * game folder at the top). Returns the number of files written.
+   * game folder at the top). Returns the number of files written. A zip with all its files
+   * in other folders is refused before anything changes: it is most likely another game's.
    */
   async importSaves(game: string, entries: readonly ImportEntry[]): Promise<number> {
     const split = (p: string): string[] => p.split(/[/\\]/).filter((s) => s !== "");
     const strip = entries.every((e) => nameKey(split(e.path)[0] ?? "") === nameKey(game)) ? 1 : 0;
+    const paths = entries.filter((e) => e.kind === "file").map((e) => split(e.path));
+    if (strip === 0 && paths.length > 0 && paths.every((p) => p.length > 1)) {
+      const folders = [...new Set(paths.map((p) => p[0]))].join(", ");
+      throw new Error(`The zip holds the folder ${folders}, not ${game}: is it another game's?`);
+    }
     const files: { path: string[]; data: Uint8Array; mtime: number }[] = [];
     for (const e of entries) {
       const path = split(e.path).slice(strip);
