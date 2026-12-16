@@ -31,9 +31,8 @@ browser. The Help in JSKINT has the details.
 - **Older games:** games from 2002 made for KINT 1, such as Sherlock 5.0, run too. They
   came without the bitmap fonts of later games, so their text uses the browser's fonts.
 - **Not supported:** games made for KINT 6 (Sherlock 7, which kaser.com offers today,
-  Crocotile, Descartes Enigma, Descartes Rainbow, Lair of Moriarty, Occam's Quilt), printing,
-  and installers packed with 7-Zip, such as Sherlock 6's: Sherlock 6 itself runs, added as
-  the folder a Windows installation made.
+  Crocotile, Descartes Enigma, Descartes Rainbow, Lair of Moriarty, Occam's Quilt) and
+  printing.
 
 ## Development
 
@@ -70,7 +69,7 @@ the old caches.
 - `src/core/` – platform-free interpreter (CPU, memory, .KE loader, …). Type-checked
   without DOM/Node types (`tsconfig.core.json`).
 - `src/core/vfs/` – virtual file system: install + AppData volumes, KINT file functions,
-  zip, import (see its README).
+  zip and 7z, import (see its README).
 - `src/core/gfx/` – software framebuffer and the KINT graphics functions (see its README).
 - `src/platform/browser/` – canvas, input, audio, main loop, library page.
 - `src/sw/` – the service worker (offline use; the build fills in its file list) and its

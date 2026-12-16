@@ -3,6 +3,7 @@ import { findEksRoot, type ImportEntry, zipImportEntries } from "../../core/vfs/
 import { installerContents, isKaserInstaller } from "../../core/vfs/kaser-installer.ts";
 import { macAppContents, macAppName } from "../../core/vfs/mac-app.ts";
 import { nameKey } from "../../core/vfs/path.ts";
+import { isSevenZip, SevenZipArchive } from "../../core/vfs/seven-zip.ts";
 import { ZipArchive, ZipError } from "../../core/vfs/zip.ts";
 
 /** A game as its source describes it. */
@@ -26,20 +27,20 @@ export interface ImportSource {
  * Mac app from kaser.com. Other zips are refused.
  */
 export async function archiveSource(name: string, bytes: Uint8Array): Promise<ImportSource> {
-  let zip: ZipArchive;
+  let archive: ZipArchive | SevenZipArchive;
   try {
-    zip = ZipArchive.open(bytes);
+    archive = ZipArchive.open(bytes);
   } catch (e) {
-    if (!(e instanceof ZipError) || !/\.exe$/i.test(name)) throw e;
-    // e.g. the 7-Zip installers of KINT 6 games
-    throw new Error(
-      `${name} is not an installer JSKINT can read (only Kaser's WinZip-based ones)`,
-      { cause: e },
-    );
+    if (!(e instanceof ZipError)) throw e;
+    if (isSevenZip(bytes)) archive = SevenZipArchive.open(bytes);
+    else if (!/\.exe$/i.test(name)) throw e;
+    else throw new Error(`${name} is not one of Kaser's Windows installers`, { cause: e });
   }
-  if (isKaserInstaller(zip)) return installerContents(zip);
-  const entries = zipImportEntries(zip);
-  if (macAppName(entries) !== null) return macSource(entries);
+  if (isKaserInstaller(archive)) return installerContents(archive);
+  if (archive instanceof ZipArchive) {
+    const entries = zipImportEntries(archive);
+    if (macAppName(entries) !== null) return macSource(entries);
+  }
   throw new Error(
     `${name} is neither one of Kaser's Windows installers nor a Mac app from kaser.com`,
   );

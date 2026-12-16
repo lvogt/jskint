@@ -25,7 +25,8 @@ top-level folder), `library.ts` (both volumes, Web Locks per game, BroadcastChan
 tabs, imports, save zips) and `file-browser.ts`. The notes below are the contract it uses.
 
 - **Import**: `importInstall(install, entries)` takes `ImportEntry`s laid out like an EKS
-  folder: from Kaser's Windows installers (`installerContents`, kaser-installer.ts), Mac
+  folder: from Kaser's Windows installers (`installerContents`, kaser-installer.ts; a zip
+  or, read by seven-zip.ts and lzma.ts, a 7z archive behind a self-extractor), Mac
   apps (`macAppContents`, mac-app.ts, folder names from kaser-games.ts), a dropped/picked
   folder (entries built in platform code) or a zip (`zipImportEntries`; the page reads only
   installers, Mac apps and save zips). It finds the EKS folder via MAIN.KE / MUSIC /

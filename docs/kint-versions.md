@@ -136,12 +136,14 @@ timers, sound and music playback and drawing primitives could be reused. Crocoti
 (`src/crocotile`) is the only KINT 6 game material in the archives. JSKINT does not run KINT 6
 games, and no port is planned.
 
+## Installers packed with 7-Zip
+
+Sherlock 6 (6.22) is a KINT 5 game, but its installer is a 7-Zip
+self-extractor (the 7z archive starts at byte 128000) instead of a WinZip one. Inside are
+the usual SETUP.EXE, SETUP.CTL and EPK packages, compressed with LZMA2, SETUP.EXE with the
+x86 filter on top. JSKINT reads them (`src/core/vfs/seven-zip.ts`, `lzma.ts`). Sherlock 7's
+installer is a 7-Zip one too, but it is a KINT 6 game and refused as such.
+
 ## Open items
 
-- **Installers packed with 7-Zip.** Sherlock 6 (6.22) is a KINT 5
-  game, but its installer is a 7-Zip self-extractor (the 7z archive starts at byte 128000)
-  instead of a WinZip one. Inside are the usual SETUP.EXE, SETUP.CTL and EPK packages:
-  repacked as a zip, JSKINT imports and runs it fully. Reading such installers needs a 7z
-  reader (LZMA) in JSKINT. Sherlock 7's installer is a 7-Zip one too, but it is a KINT 6
-  game.
 - **KINT 1 games:** only Sherlock 5.0 is tested.

@@ -1,6 +1,7 @@
-// The games of old Kaser installers (2004, KINT 2) start: they ask GETFONT to fit text into
-// a height of 0, which KINT 5.0 reads as a font number. Needs the user's installers
-// (vendor/evs-installer or JSKINT_INSTALLERS): watson.exe and moriarty.exe.
+// The games of Kaser installers start. Those of old ones (2004, KINT 2) ask GETFONT to fit
+// text into a height of 0, which KINT 5.0 reads as a font number: watson.exe and
+// moriarty.exe (vendor/evs-installer or JSKINT_INSTALLERS). Sherlock 6's installer is packed
+// with 7-Zip: vendor/sherlock-6.exe. All are the user's own.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -18,6 +19,7 @@ import { importInstall } from "../../src/core/vfs/install.ts";
 import { installerContents } from "../../src/core/vfs/kaser-installer.ts";
 import { KFiles } from "../../src/core/vfs/kfiles.ts";
 import { MemFS } from "../../src/core/vfs/memfs.ts";
+import { isSevenZip, SevenZipArchive } from "../../src/core/vfs/seven-zip.ts";
 import { ZipArchive } from "../../src/core/vfs/zip.ts";
 
 const dir = process.env["JSKINT_INSTALLERS"] ?? "vendor/evs-installer";
@@ -29,16 +31,15 @@ class HeadlessPlatform extends NullHost implements Platform {
 }
 
 it.each([
-  ["watson.exe", "Watson"],
-  ["moriarty.exe", "Moriarty"],
-])("%s starts", async (file, game) => {
-  const path = join(dir, file);
+  [join(dir, "watson.exe"), "Watson"],
+  [join(dir, "moriarty.exe"), "Moriarty"],
+  ["vendor/sherlock-6.exe", "Sherlock"],
+])("%s starts", async (path, game) => {
   if (!existsSync(path)) return;
+  const bytes = readFileSync(path);
+  const archive = isSevenZip(bytes) ? SevenZipArchive.open(bytes) : ZipArchive.open(bytes);
   const install = new MemFS();
-  await importInstall(
-    install,
-    (await installerContents(ZipArchive.open(readFileSync(path)))).entries,
-  );
+  await importInstall(install, (await installerContents(archive)).entries);
   const platform = new HeadlessPlatform();
   const program = new Program({
     files: new KFiles({ install, userData: new MemFS(), game }),

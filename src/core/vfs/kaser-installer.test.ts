@@ -12,6 +12,7 @@ import {
   SHAREWARE_SEED,
 } from "./kaser-installer.ts";
 import { MemFS } from "./memfs.ts";
+import { SevenZipArchive } from "./seven-zip.ts";
 import { writeZip, ZipArchive } from "./zip.ts";
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -126,15 +127,52 @@ describe("installerContents", () => {
     const ctl = "S1=Game\n F=G\n Z=gs.epk\nL1=Game\n F=G\n Z=gl.epk\nS2=Other\n F=O\n Z=os.epk\n";
     const zip = await installer(ctl, {
       "GS.EPK": await epk({ "MAIN.KE": "shareware" }, SHAREWARE_SEED),
-      "GL.EPK": await epk({ "MAIN.KE": "licensed" }, licensedSeed(1)),
+      "GL.EPK": await epk({ "MAIN.KE": "full" }, licensedSeed(1)),
     });
     const { games, entries } = await installerContents(zip);
     expect(games.map((g) => [g.folder, g.licensed])).toEqual([["G", true]]);
     const install = new MemFS();
     await importInstall(install, entries);
-    expect(new TextDecoder().decode(install.readFile(["G", "MAIN.KE"]) ?? undefined)).toBe(
-      "licensed",
+    expect(new TextDecoder().decode(install.readFile(["G", "MAIN.KE"]) ?? undefined)).toBe("full");
+  });
+
+  it("reads installers packed with 7-Zip", async () => {
+    // SETUP.CTL, SETUP.EXE and SHS.EPK (a MAIN.KE), packed by 7-Zip 26
+    const bytes = Buffer.from(
+      "N3q8ryccAATg+65qTQEAAAAAAAAiAAAAAAAAAD3r2wDgANIAz10AEYwAJRBw1dHR6SrQEz3ij5ZiHky8d+sx4Oit" +
+        "2GwbCz3Eet83PR4KfC8rGuN5TVttFsY0TyX45FtQMJVcFrlVKVMDeyv6cjIba0SbAfB/JKcugnciaiy65oPlaw4L" +
+        "8KKIheEDf4sGEZsljePIaDIKY1pXClWCf2n8EjNQEXjiMMx01oPileLhq/n8rUVT9IQRSfL192SM48b4Ajt0sv/i" +
+        "ll4qNwtHaGLxP6mcNG5MsUjXT1i0H/o6PAhT92UGCzmu8FRc/8iVU4Htgxh5ex4AAAAAgTMHrg/VMZT61yTT/rNw" +
+        "GIFAHj5ky/73wzShCpWtROWe7nI1Pp5hXc5wVkYggMQxaebJbq2Nc5kHe4cH+MSqOadNQ5Xezi96QnTxCG5rn6OW" +
+        "a3qSle83uQYxIdtc2FTnmXjwu4p6J7SnQgxkLubZ06FAAAAXBoDXAQl2AAcLAQABIwMBAQVdABAAAAyAqgoB/5JQ" +
+        "nQAA",
+      "base64",
     );
+    const archive = SevenZipArchive.open(new Uint8Array(bytes));
+    expect(isKaserInstaller(archive)).toBe(true);
+    const { games, entries } = await installerContents(archive);
+    expect(games).toEqual([{ title: "Sherlock", folder: "Sherlock", licensed: false }]);
+    const install = new MemFS();
+    expect((await importInstall(install, entries)).failed).toEqual([]);
+    const text = (name: string): string =>
+      new TextDecoder().decode(install.readFile(["Sherlock", name]) ?? undefined);
+    expect([text("MAIN.KE"), text("EKS0.EBK")]).toEqual(["ke", "MZ setup"]);
+  });
+
+  it("leaves out KINT 6 games, refusing an installer with nothing else", async () => {
+    const kint6 = "KASMB\0#\x01"; // needs KINT 35.1 (the NULLPTR marker of KINT 6)
+    const ctl = "S1=New\n F=N\n Z=n.epk\n";
+    const packages = { "N.EPK": await epk({ "MAIN.KE": kint6, "A.TXT": "a" }, SHAREWARE_SEED) };
+    await expect(installerContents(await installer(ctl, packages))).rejects.toThrow(
+      /New needs a newer KINT .*KINT 6 games do not run$/,
+    );
+    const both = await installer(`${ctl}S2=Old\n F=O\n Z=o.epk\n`, {
+      ...packages,
+      "O.EPK": await epk({ "MAIN.KE": "KASMB\0\x05\0" }, SHAREWARE_SEED),
+    });
+    const { games, entries } = await installerContents(both);
+    expect(games.map((g) => g.title)).toEqual(["Old"]);
+    expect(entries.map((e) => e.path)).toEqual(["EKS/O", "EKS/O/MAIN.KE"]);
   });
 
   it("rejects installers without games and packages it cannot decrypt", async () => {

@@ -1,3 +1,5 @@
+import { requiresNewerInterpreter } from "../ke.ts";
+import type { Archive } from "./archive.ts";
 import { type ImportEntry, zipImportEntries } from "./install.ts";
 import { isValidName, nameKey } from "./path.ts";
 import { ZipArchive } from "./zip.ts";
@@ -5,8 +7,9 @@ import { ZipArchive } from "./zip.ts";
 /**
  * Kaser's Windows installers (e.g. `baker.exe` from kaser.com, or a licensed `bs100.exe`).
  *
- * The .exe is a WinZip self-extractor: a zip (which ZipArchive opens as is) of SETUP.EXE,
- * its control file SETUP.CTL and .EPK packages. An .EPK is a zip XORed with a 256-byte key
+ * The .exe is a self-extractor, made with WinZip or, in recent years, 7-Zip: a zip or 7z
+ * archive (ZipArchive and SevenZipArchive open the .exe as is) of SETUP.EXE, its control
+ * file SETUP.CTL and .EPK packages. An .EPK is a zip XORed with a 256-byte key
  * repeating with the file position; the key is 128 words of an MS-style LCG, seeded with
  * "KE" for shareware packages and from the game's index for licensed ones (SETUP.EXE:
  * Info-ZIP's unzip reading through the XOR). SETUP.CTL lists the games:
@@ -132,9 +135,9 @@ export interface Installation {
   readonly entries: ImportEntry[];
 }
 
-/** Whether a zip (e.g. a self-extracting .exe) is a Kaser installer. */
-export function isKaserInstaller(zip: ZipArchive): boolean {
-  return zip.entries.some((e) => nameKey(e.name) === "SETUP.CTL");
+/** Whether an archive (e.g. a self-extracting .exe) is a Kaser installer. */
+export function isKaserInstaller(archive: Archive): boolean {
+  return archive.entries.some((e) => nameKey(e.name) === "SETUP.CTL");
 }
 
 /** Sizes no real SETUP.CTL or package comes near (a damaged or hostile installer). */
@@ -149,17 +152,17 @@ const SHARED_PACKAGES: readonly [string, string][] = [
 /**
  * What an installer installs, like SETUP.EXE: each game whose packages are all in the
  * installer (a licensed one in preference to the shareware one in the same folder), and
- * the shared music and UI packages. Throws an InstallerError if it installs no game or a
- * package does not decrypt.
+ * the shared music and UI packages. Games that need a newer KINT (KINT 6) are left out.
+ * Throws an InstallerError if no game is left to install or a package does not decrypt.
  */
-export async function installerContents(zip: ZipArchive): Promise<Installation> {
+export async function installerContents(source: Archive): Promise<Installation> {
   const files = new Map(
-    zip.entries.filter((e) => !e.isDirectory).map((e) => [nameKey(e.name), e] as const),
+    source.entries.filter((e) => !e.isDirectory).map((e) => [nameKey(e.name), e] as const),
   );
   const ctl = files.get("SETUP.CTL");
   if (!ctl) throw new InstallerError("No SETUP.CTL: not a Kaser installer");
   if (ctl.size > MAX_CTL) throw new InstallerError("SETUP.CTL is too large");
-  const setup = parseSetupCtl(latin1(await zip.read(ctl)));
+  const setup = parseSetupCtl(latin1(await source.read(ctl)));
 
   const installable = setup.filter((g) => {
     const packages = g.commands.filter((c) => c.op === "unpack");
@@ -191,7 +194,7 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
     const entry = files.get(nameKey(epk));
     if (!entry) return;
     if (entry.size > MAX_PACKAGE) throw new InstallerError(`${epk} is too large`);
-    const data = decryptEpk(await zip.read(entry), seed);
+    const data = decryptEpk(await source.read(entry), seed);
     if (data[0] !== 0x50 || data[1] !== 0x4b || data[2] !== 0x03 || data[3] !== 0x04) {
       throw new InstallerError(`${epk}: unknown package encryption`);
     }
@@ -208,10 +211,12 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
   };
 
   const games: InstalledGame[] = [];
+  const tooNew: string[] = [];
   for (const g of chosen.values()) {
     const seed = g.licensed ? licensedSeed(g.index) : SHAREWARE_SEED;
     let folder: string | undefined;
     let exe: string | undefined;
+    const firstEntry = entries.length;
     for (const c of g.commands) {
       if (c.op === "folder") {
         folder = checkedFolder(c.folder);
@@ -226,12 +231,19 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
           path: `EKS/${folder}/${c.to}`,
           kind: "file",
           mtime: from.mtime,
-          read: () => zip.read(from),
+          read: () => source.read(from),
         });
       }
     }
     const gameFolder = firstFolder(g);
     if (gameFolder !== undefined) {
+      const path = nameKey(`EKS/${gameFolder}/MAIN.KE`);
+      const ke = await entries.find((e) => nameKey(e.path) === path)?.read();
+      if (ke && requiresNewerInterpreter(ke[6] ?? 0, ke[7] ?? 0)) {
+        entries.length = firstEntry;
+        tooNew.push(g.title);
+        continue;
+      }
       games.push({
         title: g.title,
         folder: gameFolder,
@@ -239,6 +251,11 @@ export async function installerContents(zip: ZipArchive): Promise<Installation> 
         ...(exe === undefined ? {} : { exe }),
       });
     }
+  }
+  if (games.length === 0 && tooNew.length > 0) {
+    throw new InstallerError(
+      `${tooNew.join(", ")} needs a newer KINT than JSKINT has: KINT 6 games do not run yet`,
+    );
   }
   for (const [epk, folder] of SHARED_PACKAGES) await unpack(epk, folder, SHAREWARE_SEED);
   return { games, entries };
