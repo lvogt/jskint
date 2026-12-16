@@ -11,6 +11,16 @@ import { idiv, imod } from "../fault.ts";
 import { ijmp, kjmp } from "./shared.ts";
 import type { OpHandler, OpMap } from "./table.ts";
 
+/**
+ * Deviation: PUSH b and POP b of code made for KINT 1 (major interpreter revision below 2)
+ * move one byte, as in KINT 1.04; KINT 2.0 made them move a WORD, and KINT 5.0 does so for
+ * all code. Code that reads the stack at offsets (locals, arguments) sees the layout it was
+ * written for. The revision byte's top bit is ignored, as for 0xFB.
+ */
+function byteStack(cpu: KCPU): boolean {
+  return (cpu.space.getU8(cpu.k(KHDR_MAJOR_INTERP_REV)) & 0x7f) < 2;
+}
+
 /** `result |= (result << 24)` after a `(DWORD)(char)` cast of `x`. */
 const dupB = (x: number): number => {
   const r = sx8(x) >>> 0;
@@ -141,7 +151,12 @@ const ops: Record<number, OpHandler> = {
     cpu.result = cpu.setRegU32(dr, -cpu.getReg32(dr));
   },
   0x91: (cpu, opcode) => {
-    // PUSH b (pushes a WORD)
+    // PUSH b (pushes a WORD; a byte in KINT 1, see byteStack)
+    if (byteStack(cpu)) {
+      cpu.space.setU8(cpu.k(cpu.getRegU32(REG_5)), cpu.getRegU8(opcode & 0xff));
+      cpu.setRegU32(REG_5, cpu.getRegU32(REG_5) + 1);
+      return;
+    }
     cpu.space.setU16(cpu.k(cpu.getRegU32(REG_5)), cpu.getRegU8(opcode & 0xff));
     cpu.setRegU32(REG_5, cpu.getRegU32(REG_5) + 2);
   },
@@ -156,8 +171,8 @@ const ops: Record<number, OpHandler> = {
     cpu.setRegU32(REG_5, cpu.getRegU32(REG_5) + 4);
   },
   0x94: (cpu, opcode) => {
-    // POP b (pops a WORD)
-    cpu.setRegU32(REG_5, cpu.getRegU32(REG_5) - 2);
+    // POP b (pops a WORD; a byte in KINT 1, see byteStack)
+    cpu.setRegU32(REG_5, cpu.getRegU32(REG_5) - (byteStack(cpu) ? 1 : 2));
     cpu.setRegU8(opcode & 0xff, cpu.space.getU8(cpu.k(cpu.getRegU32(REG_5))));
   },
   0x95: (cpu, opcode) => {

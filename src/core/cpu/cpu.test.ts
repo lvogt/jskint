@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AddressSpace, MemoryFault } from "../address-space.ts";
-import { REG_3, REG_39 } from "../constants.ts";
+import { KHDR_MAJOR_INTERP_REV, REG_3, REG_5, REG_39 } from "../constants.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
 import { KCPU } from "./cpu.ts";
@@ -126,5 +126,42 @@ describe("float stack of a .KE too small to hold it", () => {
     cpu.setRegU32(REG_3, 0x20);
     expect(() => cpu.exec(ke)).toThrow(MemoryFault);
     expect([...mem.bytes.subarray(20, 32)]).toEqual(new Array<number>(12).fill(0x11));
+  });
+});
+
+describe("PUSH b / POP b (KINT 1.04: one byte, KINT 2.0 and later: a WORD)", () => {
+  const PUSH_B = (r: number): number => 0x9100 | r;
+  const POP_B = (r: number): number => 0x9400 | r;
+
+  function run(major: number): { cpu: KCPU; ke: KE } {
+    const space = new AddressSpace();
+    const cpu = new KCPU(space);
+    // push R40 (0x12) and R41 (0x34), pop them into R43 and R42
+    const ke = makeKE(space, "main.ke", [PUSH_B(40), PUSH_B(41), POP_B(43), POP_B(42), HALT]);
+    space.setU8(ke.base + KHDR_MAJOR_INTERP_REV, major);
+    cpu.mainKE = ke;
+    cpu.setRegU32(REG_5, 0x80);
+    cpu.setRegU8(40, 0x12);
+    cpu.setRegU8(41, 0x34);
+    cpu.setRegU32(REG_3, 0x20);
+    cpu.exec(ke);
+    return { cpu, ke };
+  }
+
+  it("moves a WORD for KINT 2.0 and later", () => {
+    const { cpu, ke } = run(5);
+    expect(cpu.getRegU32(REG_5)).toBe(0x80);
+    expect(cpu.space.getBytes(ke.base + 0x80, 4)).toEqual(new Uint8Array([0x12, 0, 0x34, 0]));
+    expect([cpu.getRegU8(43), cpu.getRegU8(42)]).toEqual([0x34, 0x12]);
+  });
+
+  it("moves one byte for KINT 1 code, as 1.04 did", () => {
+    const { cpu, ke } = run(1);
+    expect(cpu.getRegU32(REG_5)).toBe(0x80);
+    expect(cpu.space.getBytes(ke.base + 0x80, 2)).toEqual(new Uint8Array([0x12, 0x34]));
+    expect([cpu.getRegU8(43), cpu.getRegU8(42)]).toEqual([0x34, 0x12]);
+    // the revision byte's top bit does not count (as for 0xFB)
+    const high = run(0x81);
+    expect(high.cpu.space.getBytes(high.ke.base + 0x80, 2)).toEqual(new Uint8Array([0x12, 0x34]));
   });
 });

@@ -5,7 +5,7 @@
 import fc from "fast-check";
 
 import { AddressSpace, MemoryFault } from "../../src/core/address-space.ts";
-import { REG_3 } from "../../src/core/constants.ts";
+import { KHDR_MAJOR_INTERP_REV, REG_3 } from "../../src/core/constants.ts";
 import { KCPU } from "../../src/core/cpu/cpu.ts";
 import { DivideFault } from "../../src/core/cpu/fault.ts";
 import { KE } from "../../src/core/ke.ts";
@@ -119,6 +119,9 @@ export function randomKode(rand: () => number, layout: Layout): Uint8Array {
   for (let off = 0; off < kode.length; off += 4) {
     view.setUint32(off, biasedDword(rand, layout), true);
   }
+  // KINT 1 code (major revision below 2) pushes bytes in the port, a deliberate difference
+  // from 5.0 (see byteStack in main-80-fd.ts): keep the header out of that range
+  if ((kode[KHDR_MAJOR_INTERP_REV] ?? 0) % 0x80 < 2) kode[KHDR_MAJOR_INTERP_REV] = 2;
   return kode;
 }
 

@@ -87,7 +87,7 @@ original KINT 5.0 stops at start-up with "FONTS file missing". Opcodes and SysFu
 of 1.04 are all still there in 5.0 (5.0 only fills slots 1.04 left unused: 0x56, 0x57, 0x97,
 0xB8, 0xB9, 0xFF).
 
-JSKINT runs them (Sherlock 5.0's shareware demo plays) with two changes:
+JSKINT runs them (Sherlock 5.0's shareware demo plays) with these changes:
 
 1. **Text with browser fonts** (`src/core/gfx/gdi-text.ts`). For a MAIN.KE of major version
    1, JSKINT does not load a FONTS file. SYS_GETFONT, SYS_RELFONT, SYS_BEGTEXT,
@@ -101,13 +101,15 @@ JSKINT runs them (Sherlock 5.0's shareware demo plays) with two changes:
    block (heap bookkeeping): garbage, no crash. JSKINT reads 0 there, for any block, up to
    32 bytes before and 4 KiB after.
 
+3. **One-byte `PUSH b`/`POP b`** (`byteStack` in `src/core/cpu/ops/main-80-fd.ts`). They
+   move one byte in 1.x and a WORD from 2.0 on; 5.0 moves a WORD without a version check.
+   JSKINT moves one byte for code of major version 1, so code that reads the stack at
+   offsets sees the 1.x layout. Sherlock 5.0 uses `PUSH b`/`POP b` (about 440 times in a
+   short session) but only in matched pairs: a session of start, name entry, help and 300
+   random clicks on the board gives the same screens and values with either width.
+
 An earlier experiment had used Baker Street's FONTS file instead: the game then gets bitmap
 fonts through 5.0's FitFont, which works but needs another game's file.
-
-Open risk: `PUSH b`/`POP b` move one byte in 1.x and a WORD from 2.0 on, without a version
-check. A 1.x program that relies on the old stack layout would misbehave (in 5.0 too).
-Sherlock 5.0 plays without a change there; a KINT 1 mode could make them one byte for
-major-1 games.
 
 ## KINT 6
 
@@ -142,4 +144,4 @@ games, and no port is planned.
   repacked as a zip, JSKINT imports and runs it fully. Reading such installers needs a 7z
   reader (LZMA) in JSKINT. Sherlock 7's installer is a 7-Zip one too, but it is a KINT 6
   game.
-- **KINT 1 games:** only Sherlock 5.0 is tested. The PUSH/POP b risk above is open.
+- **KINT 1 games:** only Sherlock 5.0 is tested.
