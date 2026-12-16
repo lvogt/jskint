@@ -140,9 +140,11 @@ export class BrowserAudio {
 
   /** ResumeMidi: only a paused piece continues. */
   resumeMusic(): void {
-    if (!this.paused) return;
+    if (!this.paused || !this.synth) return;
     this.paused = false;
-    this.synth?.playMIDI();
+    // playMIDI starts a piece over that has reached its last event: leave it to checkEnd
+    const { curTick, maxTick } = this.synth.getPlayStatus();
+    if (curTick < maxTick) this.synth.playMIDI();
   }
 
   musicPlaying(): boolean {
