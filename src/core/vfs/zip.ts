@@ -1,3 +1,4 @@
+import type { Archive, ArchiveEntry } from "./archive.ts";
 import { deflateRaw, inflateRaw, OutputLimitError } from "./compression.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
@@ -23,23 +24,19 @@ export class ZipError extends Error {
   override name = "ZipError";
 }
 
-export interface ZipEntry {
-  /** Path inside the archive, "/"-separated, without a trailing "/" for folders. */
-  readonly name: string;
-  readonly isDirectory: boolean;
+export interface ZipEntry extends ArchiveEntry {
   /** Compression method (0 = stored, 8 = deflated; others cannot be read). */
   readonly method: number;
   readonly encrypted: boolean;
   readonly crc32: number;
   readonly compressedSize: number;
-  readonly size: number;
   /** Last modification, Unix seconds (extended timestamp, else DOS time read as local time). */
   readonly mtime: number;
   readonly localHeaderOffset: number;
 }
 
 /** A zip archive held in memory. */
-export class ZipArchive {
+export class ZipArchive implements Archive<ZipEntry> {
   readonly entries: readonly ZipEntry[];
   readonly #bytes: Uint8Array;
   readonly #view: DataView;
