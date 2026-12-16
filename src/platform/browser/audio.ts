@@ -17,6 +17,8 @@ export class BrowserAudio {
 
   private synth: WebAudioTinySynth | null = null;
   private sound: AudioBufferSourceNode | null = null;
+  /** The sound the browser is still decoding; it starts only if it is still this one then. */
+  private decoding: object | null = null;
   /** MusicPlaying */
   private music = false;
   private paused = false;
@@ -39,7 +41,7 @@ export class BrowserAudio {
   /** sndPlaySound(SND_ASYNC | SND_NODEFAULT [| SND_NOSTOP]) of a WAV file image. */
   playSound(wav: Uint8Array, noStop: boolean): void {
     const ctx = this.ctx;
-    if (!ctx || (noStop && this.sound)) return;
+    if (!ctx || (noStop && (this.sound || this.decoding))) return;
     this.stopSound();
     const pcm = readWav(wav);
     if (pcm) {
@@ -55,14 +57,18 @@ export class BrowserAudio {
       return;
     }
     // not PCM: the browser's decoder, asynchronously (the sound starts a little late)
+    const decoding = {};
+    this.decoding = decoding;
     ctx.decodeAudioData(wav.slice().buffer).then(
       (buffer) => {
-        if (!noStop || !this.sound) {
-          this.stopSound();
-          this.start(ctx, buffer);
-        }
+        if (this.decoding !== decoding) return; // stopped or replaced meanwhile
+        this.decoding = null;
+        this.start(ctx, buffer);
       },
-      () => undefined, // undecodable: silence, as sndPlaySound with SND_NODEFAULT
+      () => {
+        // undecodable: silence, as sndPlaySound with SND_NODEFAULT
+        if (this.decoding === decoding) this.decoding = null;
+      },
     );
   }
 
@@ -80,6 +86,7 @@ export class BrowserAudio {
   private stopSound(): void {
     const sound = this.sound;
     this.sound = null;
+    this.decoding = null;
     sound?.stop();
   }
 
