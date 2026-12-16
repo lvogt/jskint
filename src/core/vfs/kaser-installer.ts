@@ -254,7 +254,7 @@ export async function installerContents(source: Archive): Promise<Installation> 
   }
   if (games.length === 0 && tooNew.length > 0) {
     throw new InstallerError(
-      `${tooNew.join(", ")} needs a newer KINT than JSKINT has: KINT 6 games do not run yet`,
+      `${tooNew.join(", ")} needs a newer KINT than JSKINT has: KINT 6 games do not run`,
     );
   }
   for (const [epk, folder] of SHARED_PACKAGES) await unpack(epk, folder, SHAREWARE_SEED);

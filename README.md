@@ -1,15 +1,29 @@
 # JSKINT
 
-Play Everett Kaser's puzzle games in the browser: a port of **KINT 5.0**, the interpreter
-that runs games such as Sherlock (if you have a version before Sherlock 7), Baker Street,
-Honeycomb Hotel and Dinner With Moriarty.
+Play Everett Kaser's logic puzzle games in your web browser: Sherlock, Baker Street,
+Honeycomb Hotel, Dinner With Moriarty and many more, on Windows, Mac or Linux, with nothing
+to install. JSKINT runs them on a port of KINT 5.0, the engine they were made for.
 
 **Play: <https://lvogt.github.io/jskint/>**
+
+![The JSKINT library with the demos of Baker Street, Dinner With Moriarty, Honeycomb Hotel and Sherlock](docs/library.png)
 
 JSKINT is a work by Christian Landvogt, based on KINT by Everett Kaser. It is **not** from
 Everett Kaser nor his work, and Everett Kaser Software does not support it. It contains no
 games: players add the ones they have. Licensed Everett Kaser games are copyrighted material
 and must not be redistributed.
+
+## Which games work
+
+- **Kaser's Windows and Mac games from 2002 on**, as long as they were made before his
+  newest engine, KINT 6. Tested: Baker Street, Dinner With Moriarty, Honeycomb Hotel, and
+  Sherlock 5 and 6.
+- **Games made for KINT 6 do not run:** Lair of Moriarty, and the versions kaser.com offers
+  today of Sherlock, Crocotile, Descartes Enigma, Descartes Rainbow and Occam's Quilt.
+  Older versions of those five were made for earlier KINT versions and run. JSKINT tells you
+  when you add a game it cannot run.
+- **Older games (2002)**, such as Sherlock 5, do not ship their own font, so JSKINT draws their
+  text with your browser's fonts. It may look slightly different from the original.
 
 ## Playing
 
@@ -17,22 +31,29 @@ and must not be redistributed.
    free demo or the full version you bought) or a Mac download (`.zip`). A folder of a game
    installed on Windows works too.
 2. Open JSKINT, choose **Add games…** and pick the file or folder.
-3. Click the game.
+3. Click on the game tile in the library.
 
-The games and their saves stay in your browser: nothing is uploaded anywhere. **Export
-saves…** in a game's menu (**⋯**) downloads them as a zip, **Import saves…** brings them
-back, e.g. into another browser. JSKINT can be installed as an app and then works offline.
-**Copy link** in a game's menu gives an address that opens the game directly in this
-browser. The Help in JSKINT has the details.
+The Help button in the top bar of JSKINT opens a dialog with more details.
 
-- **Browsers:** current Chrome, Edge and Firefox. Other browsers may work but are untested.
-- **Mouse and keyboard:** the games are made for them (many use the right mouse button). On
-  touch screens a long press is a right click, but playing there is awkward.
-- **Older games:** games from 2002 made for KINT 1, such as Sherlock 5.0, run too. They
-  came without the bitmap fonts of later games, so their text uses the browser's fonts.
-- **Not supported:** games made for KINT 6 (Sherlock 7, which kaser.com offers today,
-  Crocotile, Descartes Enigma, Descartes Rainbow, Lair of Moriarty, Occam's Quilt) and
-  printing.
+The games and their saves stay in your browser: nothing is uploaded anywhere.
+
+In the library each game has a menu (**⋯**):
+
+- **Export saves…** lets you download your saves as a zip.
+- **Import saves…** reads them back, for example in another browser.
+- **Copy link** gives you a deep link that opens a game's splash screen directly
+  instead of the library.
+
+JSKINT can be installed as an app (PWA) and then works offline.
+
+### Good to know
+
+- **Browser support:** current Chrome, Edge and Firefox. Other browsers may work but are untested.
+- **Mouse and keyboard:** the games are meant to be played with a mouse, and the right mouse button
+  is used very frequently. On touch screens a long press is a right click, but playing is awkward.
+- **No print support:** the games' print functions do not work.
+
+Found a problem or have an idea? [Open an issue](https://github.com/lvogt/jskint/issues).
 
 ## Development
 

@@ -60,7 +60,7 @@ export async function macAppContents(
   if (ke.length < 20) throw new ImportError(`${name}: its MAIN.KE is damaged`);
   if (requiresNewerInterpreter(ke[6] ?? 0, ke[7] ?? 0)) {
     throw new ImportError(
-      `${name} needs a newer KINT than JSKINT has: KINT 6 games (e.g. Sherlock 7) do not run yet`,
+      `${name} needs a newer KINT than JSKINT has: KINT 6 games (e.g. Sherlock 7) do not run`,
     );
   }
   const plist = await read("Info.plist");
