@@ -5,7 +5,14 @@ import simpleImportSort from "eslint-plugin-simple-import-sort";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["dist/", "coverage/", "reference/build/", "games/"]),
+  globalIgnores([
+    "dist/",
+    "coverage/",
+    "e2e/results/",
+    "e2e/report/",
+    "reference/build/",
+    "games/",
+  ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

@@ -95,6 +95,7 @@ the old caches.
 - `src/platform/browser/` – canvas, input, audio, main loop, library page.
 - `src/sw/` – the service worker (offline use; the build fills in its file list) and its
   replacement for builds without PWA support.
+- `e2e/` – browser tests with Kaser's demos (not included).
 - `reference/` – harnesses for building the original C CPU and graphics functions as WebAssembly (sources not included).
 - `games/` – local game files (gitignored).
 - `vendor/kint50/` – the extracted KINT 5.0 archive: C sources, docs, samples (gitignored).
@@ -120,6 +121,22 @@ reference is built, e.g. before merging CPU, graphics or SysFunc work).
 `test/vfs/game-zips.test.ts` imports every `*.zip` in `games/` (or the folder named by
 `JSKINT_GAMES`) and loads each game's MAIN.KE through the file layer; it is skipped when
 there are none. Use archives of your own installation (e.g. a zip of the `EKS` folder).
+
+### Browser tests (optional)
+
+`e2e/` plays Kaser's demos in Chromium, Firefox and WebKit (Safari's engine) with Playwright:
+add the installer, start the game, play with fixed clicks, quit, reload the page and check that
+the saves are still there. It runs against a production build and is not part of `pnpm check`.
+
+```sh
+pnpm exec playwright install   # once: the browsers (Linux: also `playwright install-deps`)
+pnpm test:e2e                  # or: pnpm test:e2e --project webkit -g "Baker Street"
+```
+
+The installers from kaser.com go to `vendor/demos/` (or the folder named by `JSKINT_DEMOS`);
+tests without their installer are skipped. `e2e/report/` (gitignored) shows the screenshots of
+every step. The tests notice crashes, warnings and blank or stuck screens, not whether a game
+plays by its rules.
 
 ## License
 

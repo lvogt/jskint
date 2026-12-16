@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+e2e/results/
+e2e/report/
 *.tsbuildinfo
 
 # Local-only: KINT reference sources/builds (Everett Kaser, personal-use license, not redistributable)
