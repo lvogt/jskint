@@ -12,6 +12,7 @@ export default defineConfig(
     "e2e/report/",
     "reference/build/",
     "games/",
+    "vendor/",
   ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
