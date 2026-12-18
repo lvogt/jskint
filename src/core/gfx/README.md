@@ -233,13 +233,16 @@ list/handle logic have unit tests only (the original needs GDI / has no testable
 Font tests also use the real `fonts` file if found (`KINT_FONTS=<path>`,
 `KINT_VENDOR=<kint50 dir>` or `vendor/kint50/bin/fonts`).
 
-## To re-check later
-
-- `RectGradientBMB` scales hue by 360/255 with alpha blending on and by 360/256 with it off
-  (as in KINT 5.0, kept on purpose). Possibly a typo in the original: compare with real game
-  screens once rendering works (`TODO(re-check later)` in `draw.ts`).
-
 ## Decisions
+
+- `RectGradientBMB` scales hue by 360/255 with alpha blending on and by 360/256 with it off,
+  as the source does. It looks like a typo, but the released `kint.exe` 5.0 does the same: a
+  test program run in it shows hue 0 yellow with blending and red without, and JSKINT draws
+  the same picture. No demo draws a gradient on its first screens.
+- Some gradient pixels differ from `kint.exe` by one level in one channel (about 5 % of them).
+  `kint.exe` computes in the x87's 80-bit precision and truncates `255.0 * v`, JS uses
+  doubles. Kept: matching would mean copying which values the compiled code keeps at 80 bits,
+  and the differential tests (doubles too) could no longer compare exactly.
 
 - Handles are small increasing integers, not reused soon; 0 = failure / screen. System bitmaps
   have no handle.
