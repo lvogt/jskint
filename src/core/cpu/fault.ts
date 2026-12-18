@@ -21,3 +21,21 @@ export function imod(a: number, b: number): number {
   if (b === 0 || (b === -1 && a === -0x80000000)) throw new DivideFault("Integer divide error");
   return a % b;
 }
+
+/**
+ * An instruction the published source does not define: main opcode 0x7B, which it marks
+ * "unused", or a 0xFE/0xFF sub-op without a case. C runs both as no-ops, but a game that
+ * executes one expects it to do something the source does not, and running on would go wrong
+ * (e.g. wait forever). exec() throws this instead, and the program ends. The unused cases C
+ * spells out as empty (main 0x00-0x02, 0x7C, LEA/PEA modes 5-7) stay no-ops.
+ */
+export class UnsupportedOpcode extends Error {
+  override name = "UnsupportedOpcode";
+  readonly opcode: number;
+
+  constructor(opcode: number) {
+    const hex = (opcode & 0xffff).toString(16).toUpperCase().padStart(4, "0");
+    super(`Unsupported instruction 0x${hex}`);
+    this.opcode = opcode & 0xffff;
+  }
+}

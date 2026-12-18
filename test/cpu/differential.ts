@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { AddressSpace, MemoryFault } from "../../src/core/address-space.ts";
 import { KHDR_MAJOR_INTERP_REV, REG_3 } from "../../src/core/constants.ts";
 import { KCPU } from "../../src/core/cpu/cpu.ts";
-import { DivideFault } from "../../src/core/cpu/fault.ts";
+import { DivideFault, UnsupportedOpcode } from "../../src/core/cpu/fault.ts";
 import { KE } from "../../src/core/ke.ts";
 import { KMemory } from "../../src/core/memory.ts";
 import type { RefCpu } from "../reference/ref-cpu.ts";
@@ -189,12 +189,15 @@ export const resultArb = fc.oneof(
 /**
  * Errors that stand for a fault of the original: a memory access outside its memory (C:
  * undefined behaviour or an access violation) or a divide error (#DE). Such cases are
- * discarded (the reference traps too, or would read foreign memory). Any other error,
- * including other RangeErrors (a bad BigInt conversion, an invalid array length), is a bug
- * in the port and must fail the test instead of being discarded.
+ * discarded (the reference traps too, or would read foreign memory), and so are cases that
+ * reach an instruction JSKINT deliberately stops on where C does nothing (UnsupportedOpcode:
+ * a random program can execute any word). Any other error, including other RangeErrors (a
+ * bad BigInt conversion, an invalid array length), is a bug in the port and must fail the
+ * test instead of being discarded.
  */
 function isFault(error: unknown): error is Error {
   if (error instanceof MemoryFault || error instanceof DivideFault) return true;
+  if (error instanceof UnsupportedOpcode) return true;
   return (
     error instanceof RangeError &&
     /outside the bounds of the DataView|register block .* out of range/.test(error.message)

@@ -19,7 +19,6 @@ const GAMES = [
   ["hchotel.exe", "Honeycomb Hotel"],
   ["hds.exe", "Hero Defiant"],
   ["hhs.exe", "Hero's Hearts"],
-  ["hlb.exe", "His Last Bow"],
   ["il.exe", "Inspector Lestrade"],
   ["jj.exe", "Jonah's Journey"],
   ["ka.exe", "Knarly Asteroids"],
@@ -58,7 +57,6 @@ for (const [file, title] of GAMES) {
   test(`${title} plays and keeps its saves`, async ({ jskint, page }) => {
     const installer = join(dir, file);
     test.skip(!existsSync(installer), `${installer} is missing`);
-    test.fixme(title === "His Last Bow", "the page stops responding after its welcome window");
 
     await jskint.open();
     await jskint.add(installer);
@@ -84,6 +82,32 @@ for (const [file, title] of GAMES) {
     await jskint.play(title);
     await jskint.screenshot("second start"); // knows the player
     await jskint.expectFine();
+  });
+}
+
+/** Games that execute an instruction JSKINT does not support (src/core/cpu/fault.ts). */
+const STOPPED = [["hlb.exe", "His Last Bow", "0x7B02"]] as const;
+
+for (const [file, title, opcode] of STOPPED) {
+  test(`${title} is stopped with a message`, async ({ jskint, page }) => {
+    const installer = join(dir, file);
+    test.skip(!existsSync(installer), `${installer} is missing`);
+
+    await jskint.open();
+    await jskint.add(installer);
+    await jskint.play(title);
+    await jskint.expectFine();
+    await jskint.step("welcome", async () => {
+      await page.keyboard.type("Bob", { delay: 30 });
+      await page.keyboard.press("Enter");
+    });
+    await page.keyboard.press("Escape"); // the first puzzle is made
+    await expect(jskint.message).toHaveText(
+      `This game uses an instruction that JSKINT does not support (${opcode}), so it was stopped.`,
+      { timeout: 30_000 },
+    );
+    await expect(jskint.tile(title)).toBeVisible();
+    expect(jskint.problems).toEqual([]);
   });
 }
 

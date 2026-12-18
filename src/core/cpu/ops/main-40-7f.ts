@@ -7,9 +7,7 @@
 import { REG_1, REG_2, REG_4, REG_5, REG_7, REG_15 } from "../../constants.ts";
 import { sx8, sx16 } from "../bits.ts";
 import type { KCPU } from "../cpu.ts";
-import type { OpHandler, OpMap } from "./table.ts";
-
-const nop: OpHandler = () => undefined;
+import { type OpHandler, type OpMap, unsupported } from "./table.ts";
 
 type Size = 1 | 2 | 4;
 
@@ -617,7 +615,7 @@ export const main40to7f: OpMap = {
     checkRegRange(dr, w);
     for (let i = 0; i < w; i++) cpu.regBytes[dr + i] = cpu.space.getU8(cpu.kode + dw + i);
   },
-  0x7b: nop, // unused
+  0x7b: unsupported, // "unused" in C, a no-op there; see UnsupportedOpcode
   0x7c: (cpu) => {
     // unused (C computes pMem = pKode + R15, which has no visible effect)
     cpu.getRegU32(REG_15);

@@ -22,6 +22,8 @@ and must not be redistributed.
   today of Sherlock, Crocotile, Descartes Enigma, Descartes Rainbow and Occam's Quilt.
   Older versions of those five were made for earlier KINT versions and run. JSKINT tells you
   when you add a game it cannot run.
+- **His Last Bow does not run either:** it needs something JSKINT does not have. JSKINT
+  stops it with a message when it makes its first puzzle.
 - **Older games (2002)**, such as Sherlock 5, do not ship their own font, so JSKINT draws their
   text with your browser's fonts. It may look slightly different from the original.
 

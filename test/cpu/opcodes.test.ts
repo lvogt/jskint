@@ -29,6 +29,9 @@ function expectSomeValid(label: string, stats: { valid: number; discarded: numbe
   expect(stats.valid, `all ${stats.discarded} generated cases faulted`).toBeGreaterThan(0);
 }
 
+/** Main ops JSKINT deliberately stops on where C does nothing (src/core/cpu/fault.ts). */
+const UNSUPPORTED_MAIN = new Set([0x7b]);
+
 /** Main ops whose low byte holds addressing-mode / sub-function bits instead of a register. */
 const MODE_BYTE_OPS = new Set([0x56, 0x57, 0xfb]);
 
@@ -36,7 +39,12 @@ describe.skipIf(!cases || !ref)("KCPU vs. reference ExecKE", () => {
   if (!cases || !ref) return;
 
   const groups: { name: string; table: OpTable; codes: number[]; prefix: number }[] = [
-    { name: "main", table: mainOps, codes: cases.main.filter((op) => op < 0xfe), prefix: -1 },
+    {
+      name: "main",
+      table: mainOps,
+      codes: cases.main.filter((op) => op < 0xfe && !UNSUPPORTED_MAIN.has(op)),
+      prefix: -1,
+    },
     { name: "0xFE", table: feOps, codes: cases.fe, prefix: 0xfe },
     { name: "0xFF", table: ffOps, codes: cases.ff, prefix: 0xff },
   ];

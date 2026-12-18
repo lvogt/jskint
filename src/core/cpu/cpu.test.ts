@@ -7,7 +7,7 @@ import { KHDR_MAJOR_INTERP_REV, REG_3, REG_5, REG_39 } from "../constants.ts";
 import { KE } from "../ke.ts";
 import { KMemory } from "../memory.ts";
 import { KCPU } from "./cpu.ts";
-import { DivideFault } from "./fault.ts";
+import { DivideFault, UnsupportedOpcode } from "./fault.ts";
 
 const SYSFUNC = 0xfa10;
 const TERM = 0xfe02;
@@ -103,6 +103,37 @@ describe("integer divide errors (C: x86 #DE, the original crashes)", () => {
   it("divides INT_MIN by -1 as unsigned numbers without a fault", () => {
     expect(run(DIV_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0);
     expect(run(MOD_DD, 0x80000000, 0xffffffff, false).getRegU32(R8)).toBe(0x80000000);
+  });
+});
+
+describe("instructions the source does not define", () => {
+  function run(code: number[]): KCPU {
+    const space = new AddressSpace();
+    const cpu = new KCPU(space);
+    const ke = makeKE(space, "main.ke", code);
+    cpu.mainKE = ke;
+    cpu.setRegU32(REG_3, 0x20);
+    cpu.exec(ke);
+    return cpu;
+  }
+
+  it("stops on 0x7B and on 0xFE/0xFF sub-ops without a case", () => {
+    for (const op of [0x7b02, 0xfe08, 0xffff]) {
+      expect(() => run([NOP, op, HALT])).toThrow(UnsupportedOpcode);
+      expect(() => run([NOP, op, HALT])).toThrow(
+        expect.objectContaining({ opcode: op }) as UnsupportedOpcode,
+      );
+    }
+  });
+
+  it("runs the cases C leaves empty as no-ops", () => {
+    for (const op of [0x0000, 0x0102, 0x0210, 0x7c00]) {
+      expect(run([op, HALT]).halted, `0x${op.toString(16)}`).toBe(true);
+    }
+    for (const op of [0x565f, 0x56ef]) {
+      // LEA / PEA with addressing modes 5-7: the register word is read, nothing else
+      expect(run([op, 0x0000, HALT]).halted, `0x${op.toString(16)}`).toBe(true);
+    }
   });
 });
 

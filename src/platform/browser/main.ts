@@ -478,6 +478,11 @@ function ended(end: ProgramEnd): void {
     const detail =
       end.error instanceof Error ? `${end.error.name}: ${end.error.message}` : String(end.error);
     showMessage(`The program crashed.\n\n${detail}`);
+  } else if (end.reason === "unsupported") {
+    const hex = end.opcode.toString(16).toUpperCase().padStart(4, "0");
+    showMessage(
+      `This game uses an instruction that JSKINT does not support (0x${hex}), so it was stopped.`,
+    );
   }
   status.textContent = "";
   void renderGames();

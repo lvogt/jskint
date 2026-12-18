@@ -36,6 +36,7 @@ import {
   KHDR_WINDOW_SIZE,
 } from "../constants.ts";
 import { KCPU } from "../cpu/cpu.ts";
+import { UnsupportedOpcode } from "../cpu/fault.ts";
 import {
   BMO_90,
   BMO_180,
@@ -163,7 +164,9 @@ export type ProgramEnd =
   /** Start-up failed (C: a SystemMessage, then exit). */
   | { reason: "startup" }
   /** An error the original would crash on (a fault) or a bug. */
-  | { reason: "crash"; error: unknown };
+  | { reason: "crash"; error: unknown }
+  /** The program executed an instruction the published source does not define. */
+  | { reason: "unsupported"; opcode: number };
 
 export type RunResult =
   /** The time slice is used up: call `run` again soon. */
@@ -301,7 +304,11 @@ export class Program {
     try {
       step = this.loop.next();
     } catch (error) {
-      return this.finish(error instanceof Exit ? error.end : { reason: "crash", error });
+      if (error instanceof Exit) return this.finish(error.end);
+      if (error instanceof UnsupportedOpcode) {
+        return this.finish({ reason: "unsupported", opcode: error.opcode });
+      }
+      return this.finish({ reason: "crash", error });
     }
     if (step.done) return this.finish(step.value);
     if (step.value === "suspended") {

@@ -1,4 +1,5 @@
 import type { KCPU } from "../cpu.ts";
+import { UnsupportedOpcode } from "../fault.ts";
 
 /** Executes one opcode. `opcode` is the full instruction word (op in high byte, dr in low byte). */
 export type OpHandler = (cpu: KCPU, opcode: number) => void;
@@ -6,7 +7,7 @@ export type OpHandler = (cpu: KCPU, opcode: number) => void;
 /** Handlers keyed by (sub-)opcode, as written in one ops file. */
 export type OpMap = Readonly<Partial<Record<number, OpHandler>>>;
 
-/** Dense dispatch table with 256 entries. A missing entry is a no-op, like a missing C case. */
+/** Dense dispatch table with 256 entries. A missing entry is a sub-op C has no case for. */
 export type OpTable = readonly (OpHandler | undefined)[];
 
 export function buildTable(name: string, maps: readonly OpMap[]): (OpHandler | undefined)[] {
@@ -22,3 +23,8 @@ export function buildTable(name: string, maps: readonly OpMap[]): (OpHandler | u
   }
   return table;
 }
+
+/** An instruction the published source does not define (see UnsupportedOpcode): ends the program. */
+export const unsupported: OpHandler = (_cpu, opcode) => {
+  throw new UnsupportedOpcode(opcode);
+};
