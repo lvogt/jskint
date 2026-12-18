@@ -137,8 +137,9 @@ pnpm test:e2e                  # or: pnpm test:e2e --project webkit -g "Baker St
 
 The installers from kaser.com go to `vendor/demos/` (or the folder named by `JSKINT_DEMOS`);
 tests without their installer are skipped. `e2e/report/` (gitignored) shows the screenshots of
-every step. The tests notice crashes, warnings and blank or stuck screens, not whether a game
-plays by its rules.
+every step. Most tests notice crashes, warnings and blank or stuck screens, not whether a game
+plays by its rules. `e2e/puzzles.spec.ts` also solves a puzzle: Flipitile's first one. Its moves
+fit one version of the demo; with another installer it is skipped.
 
 ## License
 

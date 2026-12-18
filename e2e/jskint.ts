@@ -115,6 +115,35 @@ export class Jskint {
     });
   }
 
+  /**
+   * The colours of a rectangle of the game's picture, given in page coordinates, as
+   * [red, green, blue] per pixel, row by row.
+   */
+  async pixels(x: number, y: number, width = 1, height = 1): Promise<[number, number, number][]> {
+    return this.canvas.evaluate(
+      (canvas: HTMLCanvasElement, r) => {
+        const box = canvas.getBoundingClientRect();
+        const scale = canvas.width / box.width;
+        const copy = document.createElement("canvas"); // see picture()
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        const ctx = copy.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return [];
+        ctx.drawImage(canvas, 0, 0);
+        const left = Math.round((r.x - box.left) * scale);
+        const top = Math.round((r.y - box.top) * scale);
+        const w = Math.max(1, Math.round(r.width * scale));
+        const h = Math.max(1, Math.round(r.height * scale));
+        const data = ctx.getImageData(left, top, w, h).data;
+        const result: [number, number, number][] = [];
+        for (let i = 0; i < data.length; i += 4)
+          result.push([data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0]);
+        return result;
+      },
+      { x, y, width, height },
+    );
+  }
+
   /** Fails if the game has ended, shows nothing, or anything was reported. */
   async expectFine(): Promise<void> {
     expect(await this.message.allTextContents(), "message box").toEqual([""]);
