@@ -209,8 +209,8 @@ function renderGames(): Promise<void> {
 
 async function renderNow(): Promise<void> {
   const cards = await library.cards();
-  gamesList.replaceChildren(...cards.map(gameTile));
-  emptyEl.hidden = cards.length > 0;
+  gamesList.replaceChildren(...cards.map(gameTile), ...adding);
+  emptyEl.hidden = cards.length + adding.size > 0;
   const estimate = await navigator.storage.estimate().catch(() => null);
   const used =
     estimate?.usage === undefined ? "" : `${(estimate.usage / 1048576).toFixed(0)} MB stored`;
@@ -249,15 +249,60 @@ const openAdd = (): void => {
 byId("add-games").addEventListener("click", openAdd);
 byId("add-first").addEventListener("click", openAdd);
 
+/** The tiles of the downloads and folders being added, after the games. */
+const adding = new Set<HTMLLIElement>();
+
+/** A tile for a download or folder being added: its name and what happens to it. */
+function addingTile(name: string): { tile: HTMLLIElement; step: (text: string) => void } {
+  const tile = document.createElement("li");
+  tile.className = "tile adding";
+  tile.setAttribute("aria-busy", "true");
+  const spinner = document.createElement("span");
+  spinner.className = "tile-icon spinner";
+  const title = document.createElement("span");
+  title.className = "tile-title";
+  title.textContent = name;
+  const stepEl = document.createElement("span");
+  stepEl.className = "tile-step";
+  stepEl.setAttribute("role", "status");
+  tile.append(spinner, title, stepEl);
+  return {
+    tile,
+    step: (text) => {
+      stepEl.textContent = text;
+    },
+  };
+}
+
 async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]): Promise<void> {
   if (addDialog.open) addDialog.close();
-  // the jobs are awaited in turn: a later one failing early is handled below, not unhandled
-  for (const job of jobs) job.source.catch(() => undefined);
-  status.textContent = "Adding…";
+  const pending = jobs.map((job) => {
+    const { tile, step } = addingTile(job.name);
+    step("Reading…");
+    let storing = false;
+    // the jobs are awaited in turn: a later one failing early is handled below, not unhandled
+    job.source.then(
+      () => {
+        if (!storing) step("Waiting…");
+      },
+      () => undefined,
+    );
+    adding.add(tile);
+    const store = (): void => {
+      storing = true;
+      step("Storing…");
+    };
+    return { ...job, tile, store };
+  });
+  // shown at once, before unpacking (which may hold up the page) begins
+  gamesList.append(...adding);
+  emptyEl.hidden = true;
+  pending[0]?.tile.scrollIntoView({ block: "nearest", behavior: "smooth" });
   let added = false;
-  for (const job of jobs) {
+  for (const job of pending) {
     try {
       const source = await job.source;
+      job.store();
       const report = await library.import(source.entries, job.name, source.games);
       if (!report) showMessage(`No game (MAIN.KE) found in ${job.name}.`);
       else {
@@ -276,9 +321,9 @@ async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]
           : `${job.name} could not be added: ${errorText(e)}`,
       );
     }
+    adding.delete(job.tile);
+    await renderGames(); // the game in place of its tile
   }
-  status.textContent = "";
-  await renderGames();
   // Games worth keeping: ask for persistent storage. Firefox asks the user and answers only
   // once they have decided, so the games are shown first and the storage line updated then.
   if (added) void library.keep().then(renderGames);

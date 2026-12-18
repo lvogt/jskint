@@ -301,6 +301,55 @@ img.tile-icon.pixelated {
   background: #444;
 }
 
+/* a download or folder being added */
+.tile.adding {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7em;
+  padding: 1.4em 0.6em 1em;
+  border: 1px dashed #4c86c0;
+  border-radius: 10px;
+  background: #26303a;
+}
+
+.tile.adding .tile-title {
+  overflow-wrap: anywhere;
+}
+
+.tile-step {
+  margin-top: -0.4em;
+  color: #9cc3ea;
+  font-size: 0.9em;
+}
+
+.spinner {
+  display: grid;
+  place-items: center;
+}
+
+.spinner::before {
+  content: "";
+  width: 52px;
+  height: 52px;
+  border: 5px solid #3a4a5a;
+  border-top-color: #4c86c0;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner::before {
+    animation-duration: 3s;
+  }
+}
+
 #empty {
   margin: 3em auto;
   max-width: 30em;

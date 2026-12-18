@@ -51,7 +51,7 @@ export class Jskint {
   async add(installer: string): Promise<void> {
     await this.page.locator("#add-first:visible, #add-games:visible").first().click();
     await this.page.locator("#pick-archive").setInputFiles(installer);
-    await expect(this.page.locator("#status")).toHaveText("", { timeout: 60_000 });
+    await expect(this.page.locator("#games > .adding")).toHaveCount(0, { timeout: 60_000 });
   }
 
   /** Starts a game from its tile and waits for its first screen. */
