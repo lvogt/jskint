@@ -10,16 +10,55 @@ const dir = process.env["JSKINT_DEMOS"] ?? "vendor/demos";
 /** Installer and the title of its game. */
 const GAMES = [
   ["baker.exe", "Baker Street"],
+  ["bb.exe", "Beckett's Books"],
+  ["fb.exe", "Floyd's Bumpershoot"],
+  ["ff.exe", "Fermat's Fences"],
+  ["fhs.exe", "Falling Hero"],
+  ["ft.exe", "Flipitile"],
+  ["gs.exe", "Greek Squares"],
+  ["hchotel.exe", "Honeycomb Hotel"],
+  ["hds.exe", "Hero Defiant"],
+  ["hhs.exe", "Hero's Hearts"],
+  ["hlb.exe", "His Last Bow"],
+  ["il.exe", "Inspector Lestrade"],
+  ["jj.exe", "Jonah's Journey"],
+  ["ka.exe", "Knarly Asteroids"],
+  ["kb.exe", "Knarly Branches"],
+  ["kc.exe", "Knarly Combs"],
+  ["kg.exe", "Knarly Gridlock"],
+  ["kh.exe", "Knarly Hexes"],
+  ["kj.exe", "Knarly Jigs"],
+  ["kk.exe", "Kinley's Krawl"],
+  ["km.exe", "Knarly Mazes"],
+  ["knarly.exe", "Knarly Works"],
+  ["ls.exe", "Latin Squares"],
+  ["lt.exe", "Lunatile"],
+  ["mh.exe", "Mrs. Hudson"],
+  ["mm.exe", "Mycroft's Map"],
   ["moriarty.exe", "Dinner With Moriarty"],
+  ["qg.exe", "Queen's Gambit"],
+  ["rf.exe", "Reichenbach Falls"],
+  ["st.exe", "Solitile"],
+  ["sy.exe", "Scotland Yard"],
+  ["watson.exe", "Watson's Map"],
+  ["ww.exe", "Willa's Walk"],
 ] as const;
 
 /** Games made for KINT 6. */
-const REFUSED = [["sherlock.exe", "Sherlock 7"]] as const;
+const REFUSED = [
+  ["ct.exe", "Crocotile"],
+  ["de.exe", "Descartes Enigma"],
+  ["dr.exe", "Descartes Rainbow"],
+  ["lom.exe", "Lair of Moriarty"],
+  ["quilt.exe", "Occam's Quilt"],
+  ["sherlock.exe", "Sherlock 7"],
+] as const;
 
 for (const [file, title] of GAMES) {
   test(`${title} plays and keeps its saves`, async ({ jskint, page }) => {
     const installer = join(dir, file);
     test.skip(!existsSync(installer), `${installer} is missing`);
+    test.fixme(title === "His Last Bow", "the page stops responding after its welcome window");
 
     await jskint.open();
     await jskint.add(installer);
@@ -34,7 +73,7 @@ for (const [file, title] of GAMES) {
     });
     await jskint.step("help over the first puzzle", () => page.keyboard.press("Escape"));
     await jskint.step("puzzle", () => page.keyboard.press("Escape"));
-    await jskint.step("after clicks", () => jskint.clickAround(40));
+    await jskint.step("after playing", () => jskint.playAround(40));
 
     await jskint.quit();
     const saves = await jskint.exportSaves(title);

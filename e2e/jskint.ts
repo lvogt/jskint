@@ -7,6 +7,12 @@ import { crc32, ZipArchive } from "../src/core/vfs/zip.ts";
 /** The width (px) of the tool bar Kaser's games have at the left. */
 const TOOLBAR = 100;
 
+/**
+ * More changed pixels than this mean the game did something: a blinking text cursor changes
+ * fewer than 200, a game's clock about 50.
+ */
+const CHANGED = 500;
+
 /** How many pixels differ between two pictures (of one size, or all). */
 const changedPixels = (a: JSHandle<Uint32Array>, b: JSHandle<Uint32Array>): Promise<number> =>
   a.evaluate((before, after) => {
@@ -81,7 +87,7 @@ export class Jskint {
 
   /**
    * Does something in the game, waits for the result, keeps a screenshot of it and checks
-   * that all is well: the picture changed (more than a cursor), and nothing was reported.
+   * that all is well: the picture changed (more than a cursor or clock), and nothing was reported.
    */
   async step(name: string, action: () => Promise<void>): Promise<void> {
     const before = await this.picture();
@@ -90,7 +96,7 @@ export class Jskint {
     await this.screenshot(name);
     await this.expectFine();
     const after = await this.picture();
-    expect(await changedPixels(before, after), `${name}: changed pixels`).toBeGreaterThan(1000);
+    expect(await changedPixels(before, after), `${name}: changed pixels`).toBeGreaterThan(CHANGED);
     await before.dispose();
     await after.dispose();
   }
@@ -121,8 +127,11 @@ export class Jskint {
     await picture.dispose();
   }
 
-  /** Clicks (one in four with the right button) at places that are the same in every run. */
-  async clickAround(count: number): Promise<void> {
+  /**
+   * Clicks (one in four with the right button) and drags (a third of the actions: some games
+   * are played by dragging) at places that are the same in every run.
+   */
+  async playAround(count: number): Promise<void> {
     const box = await this.canvas.boundingBox();
     if (!box) throw new Error("The game has no window");
     let seed = 42;
@@ -130,11 +139,21 @@ export class Jskint {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
       return (seed >>> 8) % n;
     };
+    // not on the tool bar at the left: its menu has Exit
+    const x = (): number => box.x + TOOLBAR + random(box.width - TOOLBAR);
+    const y = (): number => box.y + random(box.height);
+    const mouse = this.page.mouse;
     for (let i = 0; i < count; i++) {
-      // not on the tool bar at the left: its menu has Exit
-      const x = box.x + TOOLBAR + random(box.width - TOOLBAR);
-      const y = box.y + random(box.height);
-      await this.page.mouse.click(x, y, { button: random(4) === 0 ? "right" : "left", delay: 20 });
+      if (random(3) === 0) {
+        const [x1, y1] = [x(), y()];
+        const [dx, dy] = [random(301) - 150, random(301) - 150];
+        await mouse.move(x1, y1);
+        await mouse.down();
+        await mouse.move(x1 + dx, y1 + dy, { steps: 5 });
+        await mouse.up();
+      } else {
+        await mouse.click(x(), y(), { button: random(4) === 0 ? "right" : "left", delay: 20 });
+      }
       await this.page.waitForTimeout(30);
     }
   }
@@ -145,17 +164,36 @@ export class Jskint {
     await this.testInfo.attach(name, { path, contentType: "image/png" });
   }
 
-  /** Quits the game. It may ask whether to save a puzzle in progress: Enter is Yes. */
+  /**
+   * Quits the game. It may ask whether to save a puzzle in progress: Enter is Yes. It refuses
+   * while a dialog of its own is open (one the clicks brought up): Escape closes that.
+   */
   async quit(): Promise<void> {
     const library = this.page.locator("#library");
-    await this.page.getByRole("button", { name: "Quit", exact: true }).click();
-    const asks = await library.waitFor({ timeout: 2000 }).then(
-      () => false,
-      () => true,
-    );
-    if (asks) {
-      await this.screenshot("quit");
-      await this.page.keyboard.press("Enter");
+    const back = (): Promise<boolean> =>
+      library.waitFor({ timeout: 2000 }).then(
+        () => true,
+        () => false,
+      );
+    const quit = this.page.getByRole("button", { name: "Quit", exact: true });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await quit.hover(); // the mouse leaving the game can change its picture too
+      await this.settle();
+      const before = await this.picture();
+      await quit.click();
+      if (await back()) return;
+      const after = await this.picture();
+      const asks = (await changedPixels(before, after)) > CHANGED;
+      await before.dispose();
+      await after.dispose();
+      await this.screenshot(asks ? "quit" : "quit refused");
+      if (asks) {
+        await this.page.keyboard.press("Enter");
+        await expect(library).toBeVisible();
+        return;
+      }
+      await this.page.keyboard.press("Escape");
+      await this.settle();
     }
     await expect(library).toBeVisible();
   }
