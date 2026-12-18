@@ -101,6 +101,22 @@ export class Jskint {
     await after.dispose();
   }
 
+  /** The most pixels that changed from one picture to the next, taken 200 ms apart for `ms`. */
+  async motion(ms: number): Promise<number> {
+    const start = Date.now();
+    let last = await this.picture();
+    let most = 0;
+    while (Date.now() - start < ms) {
+      await this.page.waitForTimeout(200);
+      const now = await this.picture();
+      most = Math.max(most, await changedPixels(last, now));
+      await last.dispose();
+      last = now;
+    }
+    await last.dispose();
+    return most;
+  }
+
   /** The pixels of the game's picture, in the page. */
   private picture(): Promise<JSHandle<Uint32Array>> {
     return this.canvas.evaluateHandle((canvas: HTMLCanvasElement) => {
