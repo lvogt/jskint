@@ -15,7 +15,7 @@ import { ZipArchive } from "./zip.ts";
  * Info-ZIP's unzip reading through the XOR). SETUP.CTL lists the games:
  *
  *   #26695827 LL           checksum, kind
- *   L06=Baker Street       a game: S (shareware) or L (licensed), hex index, title
+ *   L06=Baker Street       a game: S (shareware) or L (licensed), index, title
  *    V=100                 version
  *    F=BAKER               folder (in the EKS folder) the next commands work in
  *    Z=bsl.epk             unpack a package into it
@@ -32,6 +32,13 @@ export class InstallerError extends Error {
 
 /** The seed of shareware packages, MUSIC.EPK and COMMONUI.EPK ("KE"). */
 export const SHAREWARE_SEED = 0x454b;
+
+/**
+ * The digits of a game's index in SETUP.CTL, base 32 (SETUP.EXE: the alphabet of its License
+ * IDs, without I, L, O, S and Z): `S0J=Falling Hero` is game 18, `S0@=Reichenbach Falls` 31,
+ * `S11=Jonah's Journey` 33. Old installers (2002) have one digit.
+ */
+const INDEX_DIGITS = "0123456789ABCDEFGHJKMNPQRTUVWXY@";
 
 /** The seed of a licensed game's package, from its index in SETUP.CTL. */
 export const licensedSeed = (index: number): number =>
@@ -65,35 +72,53 @@ export type SetupCommand =
 
 export interface SetupGame {
   readonly licensed: boolean;
-  /** The index after S/L (hex); it seeds a licensed package's key. */
+  /** The index after S/L (INDEX_DIGITS); it seeds a licensed package's key. */
   readonly index: number;
   readonly title: string;
   readonly version?: number;
   readonly commands: readonly SetupCommand[];
 }
 
-/** Parses SETUP.CTL. Unknown commands are skipped. */
+/** A game's index in SETUP.CTL; undefined if it has a character SETUP.EXE does not know. */
+function gameIndex(digits: string): number | undefined {
+  let index = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const digit = INDEX_DIGITS.indexOf(digits.charAt(i));
+    if (digit < 0) return undefined;
+    index = index * 32 + digit;
+  }
+  return index;
+}
+
+interface ParsedGame {
+  licensed: boolean;
+  index: number;
+  title: string;
+  version?: number;
+  commands: SetupCommand[];
+}
+
+/** Parses SETUP.CTL. Unknown commands, and games with an invalid index, are skipped. */
 export function parseSetupCtl(text: string): SetupGame[] {
-  const games: {
-    licensed: boolean;
-    index: number;
-    title: string;
-    version?: number;
-    commands: SetupCommand[];
-  }[] = [];
+  const games: ParsedGame[] = [];
+  let current: ParsedGame | undefined;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    const game = /^([SL])([0-9A-F]+)=(.*)$/i.exec(line);
+    const game = /^([SL])([^=]{1,2})=(.*)$/i.exec(line);
     if (game) {
-      games.push({
-        licensed: game[1]?.toUpperCase() === "L",
-        index: parseInt(game[2] ?? "0", 16),
-        title: (game[3] ?? "").trim(),
-        commands: [],
-      });
+      const index = gameIndex(game[2] ?? "");
+      current =
+        index === undefined
+          ? undefined
+          : {
+              licensed: game[1]?.toUpperCase() === "L",
+              index,
+              title: (game[3] ?? "").trim(),
+              commands: [],
+            };
+      if (current) games.push(current);
       continue;
     }
-    const current = games.at(-1);
     const command = /^([A-Z])=(.*)$/i.exec(line);
     if (!current || !command) continue;
     const args = (command[2] ?? "").split("=").map((a) => a.trim());

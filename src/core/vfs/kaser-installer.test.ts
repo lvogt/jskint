@@ -87,11 +87,20 @@ describe("parseSetupCtl", () => {
     ]);
   });
 
-  it("reads several games, hex indexes and unknown commands", () => {
+  it("reads several games, indexes and unknown commands", () => {
     const games = parseSetupCtl("#0 SS\n\nS0=A 1.0\n F=A\n X=?\n Z=a.epk\nLB=B\n F=B\n");
     expect(games.map((g) => [g.licensed, g.index, g.title, g.commands.length])).toEqual([
       [false, 0, "A 1.0", 2],
       [true, 11, "B", 1],
+    ]);
+  });
+
+  it("reads indexes in base 32, like SETUP.EXE", () => {
+    const ctl = ["S0J=Falling Hero", "S0@=Reichenbach Falls", "S0I=?", " F=X", "L11=Jonah's"];
+    expect(parseSetupCtl(ctl.join("\r\n")).map((g) => [g.index, g.title, g.commands])).toEqual([
+      [18, "Falling Hero", []],
+      [31, "Reichenbach Falls", []], // not F=X: that belongs to the invalid S0I
+      [33, "Jonah's", []],
     ]);
   });
 });
