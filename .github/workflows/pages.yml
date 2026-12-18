@@ -1,28 +1,28 @@
-# Checks every push to main and publishes the build on GitHub Pages.
+# Checks every push to main. A tag vX.Y.Z is a release: it is checked and published on GitHub
+# Pages. Run by hand on a tag, the workflow publishes that release again (to go back to it).
 #
 # Tests that need the reference WebAssembly or game files skip themselves here: the KINT
 # sources and the games are not in the repository (see README). Pages must be set to
-# "GitHub Actions" as its source (Settings → Pages).
+# "GitHub Actions" as its source (Settings → Pages), and the github-pages environment must
+# allow the tags v* (Settings → Environments → github-pages → Deployment branches and tags).
 name: Pages
 
 on:
   push:
     branches: [main]
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-# one deployment at a time; a newer push waits instead of cancelling a running deployment
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # all tags, for the version in the About dialog (git describe)
       - uses: pnpm/action-setup@v6.1.1 # the version from package.json's packageManager
       - uses: actions/setup-node@v7.2.0
         with:
@@ -33,14 +33,21 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build # type-checks first
-      - uses: actions/configure-pages@v6.0.0
-      - uses: actions/upload-pages-artifact@v5.0.0
+      - if: github.ref_type == 'tag'
+        uses: actions/configure-pages@v6.0.0
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: dist
 
   deploy:
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
+    # one deployment at a time; a newer release waits instead of cancelling a running one
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

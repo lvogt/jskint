@@ -92,16 +92,24 @@ function licenses(): Plugin {
   };
 }
 
-/** The build's date and git commit, for the About dialog ("development" on the dev server). */
+/**
+ * What the About dialog says about this build. A release (a commit tagged vX.Y.Z, see
+ * README.md): "Version X.Y.Z (date)". Any other build: "Build date (commit)", the commit as
+ * `git describe` gives it, e.g. v0.9.0-3-g1234abc. The dev server: "Development".
+ */
 function buildStamp(command: string): string {
-  if (command !== "build") return "development";
+  if (command !== "build") return "Development";
   const date = new Date().toISOString().slice(0, 10);
+  let commit: string;
   try {
-    const commit = execSync("git describe --always --dirty", { encoding: "utf8" }).trim();
-    return `${date} (${commit})`;
+    commit = execSync('git describe --tags --match "v[0-9]*" --always --dirty', {
+      encoding: "utf8",
+    }).trim();
   } catch {
-    return date;
+    return `Build ${date}`;
   }
+  const release = /^v(\d+\.\d+\.\d+)$/.exec(commit);
+  return release ? `Version ${release[1]} (${date})` : `Build ${date} (${commit})`;
 }
 
 export default defineConfig(({ command, mode }) => {

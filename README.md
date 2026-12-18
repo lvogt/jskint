@@ -61,9 +61,10 @@ Found a problem or have an idea? [Open an issue](https://github.com/lvogt/jskint
 
 > Do not commit KINT sources, builds of them (e.g. the reference WebAssembly), or game files.
 
-Every push to `main` is checked and published on GitHub Pages by
-`.github/workflows/pages.yml`. Tests that need the reference WebAssembly or game files skip
-themselves there (see below).
+`.github/workflows/pages.yml` checks every push to `main`. A release is a tag `vX.Y.Z`: pushing
+it checks and publishes that commit on GitHub Pages, and the About dialog shows its version.
+Running the workflow by hand on an older tag publishes that one again. Tests that need the
+reference WebAssembly or game files skip themselves there (see below).
 
 ### Setup
 

@@ -715,12 +715,12 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- help, about, and a note for touch devices -------------------------------------------
 
-/** When this build was made: date and git commit (vite.config.ts). */
+/** The version or build of JSKINT, and its date (vite.config.ts). */
 declare const __JSKINT_BUILD__: string;
 
 const aboutDialog = byId("about") as HTMLDialogElement;
 if (!pwaSupport) byId("help-pwa").remove();
-byId("about-build").textContent = `Build ${__JSKINT_BUILD__}`;
+byId("about-build").textContent = __JSKINT_BUILD__;
 helpButton.addEventListener("click", () => {
   helpDialog.showModal();
 });
