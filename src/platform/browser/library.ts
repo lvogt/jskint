@@ -52,6 +52,15 @@ interface ChangeMessage {
   folders: string[];
 }
 
+/** Persistent storage: true if the browser keeps the site's data when disk space runs low. */
+async function askToKeep(): Promise<boolean> {
+  try {
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The user's games: the install volume (imported EKS folders) and the AppData volume
  * (saves), stored in OPFS. Tabs share the storage: a Web Lock per game folder keeps one
@@ -73,6 +82,7 @@ export class Library {
   private readonly channel = new BroadcastChannel("jskint-library");
   private readonly root: DirHandle;
   private cardWrites = Promise.resolve();
+  private keeping: Promise<boolean> | null = null;
 
   private constructor(root: DirHandle, install: Volume, appData: Volume, persistent: boolean) {
     this.root = root;
@@ -114,15 +124,14 @@ export class Library {
 
   /**
    * Asks the browser to keep the library when disk space runs low (persistent storage).
-   * True if it does.
+   * True if it does. Firefox asks the user, and a second request replaces its prompt with a
+   * new one and answers the first with false: callers meanwhile share the pending request.
    */
-  async keep(): Promise<boolean> {
-    if (!this.persistent) return false;
-    try {
-      return (await navigator.storage.persisted()) || (await navigator.storage.persist());
-    } catch {
-      return false;
-    }
+  keep(): Promise<boolean> {
+    if (!this.persistent) return Promise.resolve(false);
+    return (this.keeping ??= askToKeep().finally(() => {
+      this.keeping = null;
+    }));
   }
 
   /** Whether the browser keeps the library when disk space runs low. */
@@ -272,7 +281,6 @@ export class Library {
       }
       return Promise.resolve(report.games.length > 0);
     });
-    void navigator.storage.persist().catch(() => false);
     return report;
   }
 

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ImportEntry } from "../../core/vfs/install.ts";
+import { MemoryDir } from "./dir-handle.ts";
 import { zipEntries } from "./import.ts";
 import { Library } from "./library.ts";
 
@@ -52,5 +53,45 @@ describe("importSaves", () => {
     const entries = [file("BAKER/A.SAV", "a"), file("WATSON/W.SAV", "w")];
     await expect(library.importSaves("BAKER", entries)).rejects.toThrow("BAKER, WATSON");
     expect(saves()).toEqual(["BAKER/OLD.SAV"]);
+  });
+});
+
+describe("keep", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks once while a request is pending, as a second one cancels Firefox's prompt", async () => {
+    let answer = (_granted: boolean): void => undefined;
+    const persist = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const storage = {
+      getDirectory: () => Promise.resolve(new MemoryDir()),
+      persisted: () => Promise.resolve(false),
+      persist,
+    };
+    vi.stubGlobal("navigator", { storage });
+    const library = await Library.open();
+    expect(library.persistent).toBe(true);
+
+    const first = library.keep();
+    const second = library.keep();
+    await vi.waitFor(() => {
+      expect(persist).toHaveBeenCalledTimes(1);
+    });
+    answer(true);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+
+    // a later request asks again
+    const third = library.keep();
+    await vi.waitFor(() => {
+      expect(persist).toHaveBeenCalledTimes(2);
+    });
+    answer(false);
+    expect(await third).toBe(false);
   });
 });
