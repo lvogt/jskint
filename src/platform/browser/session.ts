@@ -16,6 +16,9 @@ import { Input } from "./input.ts";
 import { primeJpegs } from "./jpeg-decode.ts";
 import { CanvasSysFontRenderer } from "./sysfont-canvas.ts";
 
+/** This build's version, e.g. "1.0.0" (vite.config.ts). */
+declare const __JSKINT_VERSION__: string;
+
 /** Milliseconds of K code per `run` before the browser gets control back. */
 const SLICE_MS = 8;
 /** SetTimer's USER_TIMER_MINIMUM. */
@@ -95,6 +98,7 @@ export class GameSession implements Platform {
       sysFontRenderer: new CanvasSysFontRenderer(),
       ...(options.warn && { warn: options.warn }),
       now: () => performance.now(),
+      version: __JSKINT_VERSION__,
     });
     options.audio.onMusicDone = () => {
       this.post({ type: "musicDone" });

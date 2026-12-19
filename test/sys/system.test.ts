@@ -270,12 +270,19 @@ describe("SYS_GETSYSTEMDATA", () => {
     ]);
   });
 
-  it("2: an OS text naming KINT 5.0 and JSKINT, OS type Windows", () => {
-    const env = createTestEnv();
+  it("2: an OS text naming KINT 5.0 and JSKINT with its version, OS type Windows", () => {
+    const env = createTestEnv({ version: "1.0.0" });
     env.cpu.setRegU32(REG_16, 0xffffffff);
     sysData(env, 2);
-    expect(getString(env, 0x100)).toMatch(/^KINT 5\.0 - JSKINT \d/);
+    expect(getString(env, 0x100)).toBe(
+      "KINT 5.0 - JSKINT 1.0.0 (browser port of the MS Windows version)",
+    );
     expect(env.cpu.getRegU32(REG_16)).toBe(0);
+    const unknown = createTestEnv();
+    sysData(unknown, 2);
+    expect(getString(unknown, 0x100)).toBe(
+      "KINT 5.0 - JSKINT (browser port of the MS Windows version)",
+    );
   });
 
   it("8: writes the Latin-1 text to the clipboard hook", () => {

@@ -80,9 +80,6 @@ import { formatFixed16, mathBits } from "./msvcrt.ts";
 /** "RIFF" as a little-endian DWORD: the start of a .WAV file. */
 const RIFF = 0x46464952;
 
-/** The JSKINT version the OS text (SYS_GETSYSTEMDATA 2) names. */
-export const JSKINT_VERSION = "0.1";
-
 const pad = (n: number, width: number): string => String(n).padStart(width, "0");
 
 /** The bytes of a JS string as Latin-1 (characters above U+00FF become '?'). */
@@ -139,10 +136,12 @@ export const systemSysFuncs: SysGroup = (env) => {
       case 1:
         text(`C:\\EKS\\${files.game}\\`);
         break;
-      case 2:
-        text(`KINT 5.0 - JSKINT ${JSKINT_VERSION} (browser port of the MS Windows version)`);
+      case 2: {
+        const jskint = env.version ? `JSKINT ${env.version}` : "JSKINT";
+        text(`KINT 5.0 - ${jskint} (browser port of the MS Windows version)`);
         setR16(0);
         break;
+      }
       case 3:
         text("Ctrl", true); // byte after the NUL == 0 for WINDOWS, == 1 for MAC OS
         break;

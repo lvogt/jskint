@@ -23,6 +23,8 @@ export interface SysEnv {
   readonly messages: MessageQueue;
   /** Diagnostics for the developer (unported SysFuncs ...), not shown to the player. */
   readonly warn: (message: string) => void;
+  /** JSKINT's version, which the OS text (SYS_GETSYSTEMDATA 2) names; none: left out. */
+  readonly version?: string;
 }
 
 /**

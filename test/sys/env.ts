@@ -30,7 +30,7 @@ export interface TestEnv extends SysEnv {
  * blocks). R0, R1 and R2 point to the first three.
  */
 export function createTestEnv(
-  options: { blockSize?: number; bases?: readonly number[] } = {},
+  options: { blockSize?: number; bases?: readonly number[]; version?: string } = {},
 ): TestEnv {
   const size = options.blockSize ?? 0x1000;
   const bases = options.bases ?? [undefined, undefined, undefined];
@@ -66,6 +66,7 @@ export function createTestEnv(
     warn: (message: string) => {
       warnings.push(message);
     },
+    ...(options.version !== undefined && { version: options.version }),
     ke,
     mems,
     warnings,

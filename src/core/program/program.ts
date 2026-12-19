@@ -151,6 +151,8 @@ export interface ProgramOptions {
   now?: () => number;
   /** The .KE to run (C: "main.ke", or the command line). */
   keName?: string;
+  /** JSKINT's version, which a game can ask for (SYS_GETSYSTEMDATA 2). Default: none. */
+  version?: string;
 }
 
 /** Why the program ended. */
@@ -275,6 +277,7 @@ export class Program {
       host: this.createHost(),
       messages: this.messages,
       warn: options.warn ?? (() => undefined),
+      ...(options.version !== undefined && { version: options.version }),
     };
     this.cpu.sysFunc = createSys(this.env);
     this.loop = this.main();
