@@ -58,3 +58,23 @@ const BY_KEY = new Map(Object.entries(FOLDERS).map(([title, folder]) => [titleKe
 export function kaserGameFolder(title: string): string | undefined {
   return BY_KEY.get(titleKey(title));
 }
+
+/**
+ * Folders of Kaser's KINT 5 games that do not run in JSKINT (KINT 6 games are recognised by
+ * their MAIN.KE instead). Not imported; JSKINT stops a copy imported before (UnsupportedOpcode).
+ */
+const NOT_RUNNING = new Set(["HLB"]);
+
+/** Whether the game in a folder (as Kaser's installers name it) does not run in JSKINT. */
+export function doesNotRun(folder: string): boolean {
+  return NOT_RUNNING.has(folder.toUpperCase());
+}
+
+const BY_FOLDER = new Map(
+  Object.entries(FOLDERS).map(([title, folder]) => [folder.toUpperCase(), title]),
+);
+
+/** The title of a game by its Windows folder; undefined if it is not in the catalog. */
+export function kaserGameTitle(folder: string): string | undefined {
+  return BY_FOLDER.get(folder.toUpperCase());
+}

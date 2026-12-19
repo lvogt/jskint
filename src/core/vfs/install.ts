@@ -1,3 +1,4 @@
+import { doesNotRun, kaserGameTitle } from "./kaser-games.ts";
 import type { MemFS } from "./memfs.ts";
 import { isValidName, joinPath, nameKey } from "./path.ts";
 import type { ZipArchive } from "./zip.ts";
@@ -28,6 +29,8 @@ export interface ImportReport {
   readonly keptExisting: string[];
   /** Source paths outside the detected EKS folder or with unusable names. */
   readonly ignored: string[];
+  /** Titles of games left out because they do not run in JSKINT (`doesNotRun`). */
+  readonly refused: string[];
   /**
    * Entries that could not be imported (unreadable: encrypted, unsupported compression,
    * corrupt; or blocked by a file where a folder is needed). The rest is still imported.
@@ -91,7 +94,8 @@ export function findEksRoot(paths: readonly string[]): string[] | "game" | null 
 /**
  * Copies an EKS installation (or, with `gameName`, the content of a single game folder)
  * into `install`, merging with what is there: a file is only replaced by a strictly newer
- * one, so separately imported games can share MUSIC and COMMONUI.
+ * one, so separately imported games can share MUSIC and COMMONUI. Games that do not run in
+ * JSKINT are left out; if that leaves no game, nothing is imported and an ImportError says so.
  */
 export async function importInstall(
   install: MemFS,
@@ -118,33 +122,54 @@ export async function importInstall(
   }
   const rootKey = root === "game" ? [] : root.map(nameKey);
 
-  const report: ImportReport = {
-    games: [],
-    written: [],
-    keptExisting: [],
-    ignored: [],
-    failed: [],
-  };
-  const gameKeys = new Set<string>();
-  for (const entry of usable) {
+  /** Where an entry goes in `install`; null if it is not imported. */
+  const targetOf = (entry: ImportEntry): string[] | null => {
     const segments = split(entry.path);
     const inside = rootKey.every(
       (key, i) => segments[i] !== undefined && nameKey(segments[i]) === key,
     );
     const target = [...prefix, ...segments.slice(strip)];
-    if (!inside || target.length === 0 || !target.every(isValidName)) {
+    return inside && target.length > 0 && target.every(isValidName) ? target : null;
+  };
+  const isGame = (entry: ImportEntry, target: string[]): boolean =>
+    entry.kind === "file" && target.length === 2 && nameKey(target[1] ?? "") === MAIN_KE;
+
+  // games that do not run: left out, and nothing imported if no other game is left
+  const refusedKeys = new Set<string>();
+  const refused: string[] = [];
+  let otherGames = false;
+  for (const entry of usable) {
+    const target = targetOf(entry);
+    const folder = target?.[0];
+    if (!target || folder === undefined || !isGame(entry, target)) continue;
+    if (!doesNotRun(folder)) otherGames = true;
+    else if (!refusedKeys.has(nameKey(folder))) {
+      refusedKeys.add(nameKey(folder));
+      refused.push(kaserGameTitle(folder) ?? folder);
+    }
+  }
+  if (refused.length > 0 && !otherGames) {
+    throw new ImportError(`${refused.join(", ")} does not run in JSKINT`);
+  }
+
+  const report: ImportReport = {
+    games: [],
+    written: [],
+    keptExisting: [],
+    ignored: [],
+    refused,
+    failed: [],
+  };
+  const gameKeys = new Set<string>();
+  for (const entry of usable) {
+    const target = targetOf(entry);
+    if (!target) {
       report.ignored.push(entry.path);
       continue;
     }
-    const [gameFolder, fileName] = target;
-    if (
-      entry.kind === "file" &&
-      target.length === 2 &&
-      gameFolder &&
-      fileName &&
-      nameKey(fileName) === MAIN_KE &&
-      !gameKeys.has(nameKey(gameFolder))
-    ) {
+    const [gameFolder] = target;
+    if (gameFolder !== undefined && refusedKeys.has(nameKey(gameFolder))) continue;
+    if (gameFolder !== undefined && isGame(entry, target) && !gameKeys.has(nameKey(gameFolder))) {
       gameKeys.add(nameKey(gameFolder));
       report.games.push(gameFolder);
     }

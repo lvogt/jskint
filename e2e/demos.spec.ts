@@ -43,14 +43,17 @@ const GAMES = [
   ["ww.exe", "Willa's Walk"],
 ] as const;
 
-/** Games made for KINT 6. */
+const KINT6 = "needs a newer KINT than JSKINT has: KINT 6 games do not run";
+
+/** Games that are not added, and why: made for KINT 6, or known not to run. */
 const REFUSED = [
-  ["ct.exe", "Crocotile"],
-  ["de.exe", "Descartes Enigma"],
-  ["dr.exe", "Descartes Rainbow"],
-  ["lom.exe", "Lair of Moriarty"],
-  ["quilt.exe", "Occam's Quilt"],
-  ["sherlock.exe", "Sherlock 7"],
+  ["ct.exe", "Crocotile", KINT6],
+  ["de.exe", "Descartes Enigma", KINT6],
+  ["dr.exe", "Descartes Rainbow", KINT6],
+  ["hlb.exe", "His Last Bow", "does not run in JSKINT"],
+  ["lom.exe", "Lair of Moriarty", KINT6],
+  ["quilt.exe", "Occam's Quilt", KINT6],
+  ["sherlock.exe", "Sherlock 7", KINT6],
 ] as const;
 
 for (const [file, title] of GAMES) {
@@ -86,41 +89,14 @@ for (const [file, title] of GAMES) {
 }
 
 /** Games that execute an instruction JSKINT does not support (src/core/cpu/fault.ts). */
-const STOPPED = [["hlb.exe", "His Last Bow", "0x7B02"]] as const;
-
-for (const [file, title, opcode] of STOPPED) {
-  test(`${title} is stopped with a message`, async ({ jskint, page }) => {
-    const installer = join(dir, file);
-    test.skip(!existsSync(installer), `${installer} is missing`);
-
-    await jskint.open();
-    await jskint.add(installer);
-    await jskint.play(title);
-    await jskint.expectFine();
-    await jskint.step("welcome", async () => {
-      await page.keyboard.type("Bob", { delay: 30 });
-      await page.keyboard.press("Enter");
-    });
-    await page.keyboard.press("Escape"); // the first puzzle is made
-    await expect(jskint.message).toHaveText(
-      `This game uses an instruction that JSKINT does not support (${opcode}), so it was stopped.`,
-      { timeout: 30_000 },
-    );
-    await expect(jskint.tile(title)).toBeVisible();
-    expect(jskint.problems).toEqual([]);
-  });
-}
-
-for (const [file, title] of REFUSED) {
+for (const [file, title, reason] of REFUSED) {
   test(`${title} is refused`, async ({ jskint }) => {
     const installer = join(dir, file);
     test.skip(!existsSync(installer), `${installer} is missing`);
 
     await jskint.open();
     await jskint.add(installer);
-    await expect(jskint.message).toHaveText(
-      `${file} could not be added: ${title} needs a newer KINT than JSKINT has: KINT 6 games do not run`,
-    );
+    await expect(jskint.message).toHaveText(`${file} could not be added: ${title} ${reason}`);
     await expect(jskint.tile(title)).toHaveCount(0);
     expect(jskint.problems).toEqual([]);
   });

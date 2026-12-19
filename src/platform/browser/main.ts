@@ -307,6 +307,9 @@ async function runImport(jobs: { name: string; source: Promise<ImportSource> }[]
       if (!report) showMessage(`No game (MAIN.KE) found in ${job.name}.`);
       else {
         added = true;
+        for (const title of report.refused) {
+          showMessage(`${title} does not run in JSKINT, so it was not added.`);
+        }
         for (const f of report.failed) console.warn(`Import: ${f.path}: ${f.error}`);
         if (report.failed.length > 0) {
           showMessage(

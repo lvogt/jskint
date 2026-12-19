@@ -104,6 +104,36 @@ describe("importInstall", () => {
   });
 });
 
+describe("importInstall of games that do not run", () => {
+  it("leaves them out and imports the other games", async () => {
+    const install = new MemFS();
+    const report = await importInstall(
+      install,
+      entries({
+        "EKS/HLB/MAIN.KE": ["h", 1],
+        "EKS/hlb/HELP.TXT": ["h", 1],
+        "EKS/BAKER/MAIN.KE": ["b", 1],
+        "EKS/MUSIC/A.MID": ["m", 1],
+      }),
+    );
+    expect(report.games).toEqual(["BAKER"]);
+    expect(report.refused).toEqual(["His Last Bow"]);
+    expect(report.written).toEqual(["BAKER/MAIN.KE", "MUSIC/A.MID"]);
+    expect(install.stat("HLB")).toBeNull();
+  });
+
+  it("imports nothing if no other game is left", async () => {
+    const install = new MemFS();
+    const only = entries({ "EKS/HLB/MAIN.KE": ["h", 1], "EKS/MUSIC/A.MID": ["m", 1] });
+    await expect(importInstall(install, only)).rejects.toThrow(
+      new ImportError("His Last Bow does not run in JSKINT"),
+    );
+    const folder = entries({ "MAIN.KE": ["h", 1] });
+    await expect(importInstall(install, folder, { gameName: "HLB" })).rejects.toThrow(ImportError);
+    expect(install.list()).toEqual([]);
+  });
+});
+
 describe("importInstall with failing entries", () => {
   it("imports the rest and reports what failed", async () => {
     const install = new MemFS();
