@@ -15,9 +15,15 @@ and must not be redistributed.
 
 ## Which games work
 
-- **Kaser's Windows and Mac games from 2002 on**, as long as they were made before his
-  newest engine, KINT 6. Tested: Baker Street, Dinner With Moriarty, Honeycomb Hotel, and
-  Sherlock 5 and 6.
+- **Kaser's Windows and Mac games from 2002 on**, as long as they were made before his newest
+  engine, KINT 6. Tested in Chrome, Firefox and Safari's engine with all 32 such demos on
+  kaser.com (December 2026): Baker Street, Beckett's Books, Dinner With Moriarty, Falling Hero,
+  Fermat's Fences, Flipitile, Floyd's Bumpershoot, Greek Squares, Hero Defiant, Hero's Hearts,
+  Honeycomb Hotel, Inspector Lestrade, Jonah's Journey, Kinley's Krawl, Knarly Asteroids, Knarly
+  Branches, Knarly Combs, Knarly Gridlock, Knarly Hexes, Knarly Jigs, Knarly Mazes, Knarly
+  Works, Latin Squares, Lunatile, Mrs. Hudson, Mycroft's Map, Queen's Gambit, Reichenbach Falls,
+  Scotland Yard, Solitile, Watson's Map and Willa's Walk. Older versions, such as Sherlock 5 and
+  6, were also tried.
 - **Games made for KINT 6 do not run:** Lair of Moriarty, and the versions kaser.com offers
   today of Sherlock, Crocotile, Descartes Enigma, Descartes Rainbow and Occam's Quilt.
   Older versions of those five were made for earlier KINT versions and run. JSKINT tells you
